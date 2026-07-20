@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "181660967246",
+    "project_id": "nutriai-3c295",
+    "storage_bucket": "nutriai-3c295.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:181660967246:android:d129fff449fc3ee7417e1f",
+        "android_client_info": {
+          "package_name": "com.example.nutri_ai"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB8g9NBRbi5F8S560N-EJ3mYEXT7SYBVNc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
