@@ -12,7 +12,20 @@
           "package_name": "com.example.nutri_ai"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "181660967246-i1etkujk5q0h9jebrq70d2bhd51kpkes.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.nutri_ai",
+            "certificate_hash": "de4be3845e982c983509476ab94bedd364e3ae13"
+          }
+        },
+        {
+          "client_id": "181660967246-98gpnbei8e530gjbm56r3rknc2a1rp5s.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyB8g9NBRbi5F8S560N-EJ3mYEXT7SYBVNc"
@@ -20,7 +33,19 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "181660967246-98gpnbei8e530gjbm56r3rknc2a1rp5s.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "181660967246-btc55mlvb4aovu9mlq0a2hgifnimbds7.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.nutriAi"
+              }
+            }
+          ]
         }
       }
     }

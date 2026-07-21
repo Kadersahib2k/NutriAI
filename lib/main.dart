@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'firebase_options.dart';
 
-import 'app/theme/app_theme.dart';
-import 'app/routes/app_routes.dart';
+import 'package:nutri_ai/app/theme/app_theme.dart';
+import 'package:nutri_ai/app/routes/app_routes.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
