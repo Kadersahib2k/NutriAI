@@ -33,12 +33,16 @@ final ThemeData lightTheme = ThemeData(
   ),
 
   cardTheme: CardThemeData(
-    color: AppColors.surfaceLight,
-    elevation: 0,
+    color: AppColors.surfaceLight.withValues(alpha: 0.85),
+    elevation: 2,
+    shadowColor: Colors.black.withValues(alpha: 0.05),
     margin: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
     shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(16),
-      side: const BorderSide(color: AppColors.borderLight),
+      borderRadius: BorderRadius.circular(20),
+      side: BorderSide(
+        color: AppColors.borderLight.withValues(alpha: 0.5),
+        width: 1.2,
+      ),
     ),
   ),
 

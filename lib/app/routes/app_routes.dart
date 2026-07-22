@@ -9,6 +9,7 @@ import '../../views/auth/forgot_password_page.dart';
 import '../../views/profile/complete_profile_page.dart';
 import '../../views/home/home_page.dart';
 import '../../views/food/food_page.dart';
+import '../../views/food/scan_food_page.dart';
 import '../../views/water/water_page.dart';
 import '../../views/exercise/exercise_page.dart';
 import '../../views/progress/progress_page.dart';
@@ -28,6 +29,7 @@ class AppRoutes {
   static const String completeProfile = '/complete-profile';
   static const String home = '/home';
   static const String food = '/food';
+  static const String scanFood = '/scan-food';
   static const String water = '/water';
   static const String exercise = '/exercise';
   static const String progress = '/progress';
@@ -126,6 +128,10 @@ class AppRoutes {
       GoRoute(
         path: food,
         builder: (context, state) => const FoodPage(),
+      ),
+      GoRoute(
+        path: scanFood,
+        builder: (context, state) => const ScanFoodPage(),
       ),
       GoRoute(
         path: water,

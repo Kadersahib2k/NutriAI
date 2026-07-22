@@ -1,0 +1,449 @@
+import 'dart:async';
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import '../models/food_log.dart';
+import '../models/water_log.dart';
+import '../models/exercise_log.dart';
+import '../repositories/food_repository.dart';
+import '../repositories/water_repository.dart';
+import '../repositories/exercise_repository.dart';
+import '../utils/health_calculator.dart';
+
+class DashboardController extends ChangeNotifier {
+  final FoodRepository _foodRepository = FoodRepository();
+  final WaterRepository _waterRepository = WaterRepository();
+  final ExerciseRepository _exerciseRepository = ExerciseRepository();
+
+  String? _currentUid;
+  bool _isLoading = true;
+
+  Map<String, dynamic>? _userProfile;
+  List<FoodLog> _todayFoodLogs = [];
+  List<WaterLog> _todayWaterLogs = [];
+  List<ExerciseLog> _todayExerciseLogs = [];
+
+  StreamSubscription? _userSubscription;
+  StreamSubscription? _foodSubscription;
+  StreamSubscription? _waterSubscription;
+  StreamSubscription? _exerciseSubscription;
+
+  bool _hasError = false;
+  String? _errorMessage;
+
+  bool get hasError => _hasError;
+  String? get errorMessage => _errorMessage;
+
+  void retry() {
+    _hasError = false;
+    _errorMessage = null;
+    final uid = _currentUid;
+    if (uid != null) {
+      _currentUid = null; // Force reload
+      init(uid);
+    }
+  }
+
+  Map<String, dynamic>? _dailySummary;
+  StreamSubscription? _summarySubscription;
+
+  // Getters
+  bool get isLoading => _isLoading;
+  String get userName => _userProfile?['name'] ?? 'User';
+  String get userGoal => _userProfile?['goal'] ?? 'Maintain Weight';
+  int get userStreak => _userProfile?['streak'] as int? ?? 5;
+  double get targetCalories => _dailySummary != null
+      ? (_dailySummary!['caloriesGoal'] as num?)?.toDouble() ?? (_userProfile?['targetCalories'] as num?)?.toDouble() ?? 2000.0
+      : (_userProfile?['targetCalories'] as num?)?.toDouble() ?? 2000.0;
+
+  int get targetWater => _dailySummary != null
+      ? (_dailySummary!['waterGoal'] as num?)?.toInt() ?? (_userProfile?['targetWater'] as num?)?.toInt() ?? 2500
+      : (_userProfile?['targetWater'] as num?)?.toInt() ?? 2500;
+  
+  double get targetCarbs => (targetCalories * 0.50) / 4.0;
+  double get targetProtein => (targetCalories * 0.20) / 4.0;
+  double get targetFat => (targetCalories * 0.30) / 9.0;
+  double get targetFiber => (targetCalories * 14.0) / 1000.0;
+  
+  List<FoodLog> get todayFoodLogs => _todayFoodLogs;
+  List<WaterLog> get todayWaterLogs => _todayWaterLogs;
+  List<ExerciseLog> get todayExerciseLogs => _todayExerciseLogs;
+
+  double get consumedCalories => _dailySummary != null
+      ? (_dailySummary!['caloriesConsumed'] as num?)?.toDouble() ?? 0.0
+      : _todayFoodLogs.fold(0.0, (total, item) => total + item.calories);
+
+  double get consumedProtein => _dailySummary != null
+      ? (_dailySummary!['protein'] as num?)?.toDouble() ?? 0.0
+      : _todayFoodLogs.fold(0.0, (total, item) => total + item.protein);
+
+  double get consumedCarbs => _dailySummary != null
+      ? (_dailySummary!['carbs'] as num?)?.toDouble() ?? 0.0
+      : _todayFoodLogs.fold(0.0, (total, item) => total + item.carbs);
+
+  double get consumedFat => _dailySummary != null
+      ? (_dailySummary!['fat'] as num?)?.toDouble() ?? 0.0
+      : _todayFoodLogs.fold(0.0, (total, item) => total + item.fat);
+
+  double get consumedFiber => _dailySummary != null
+      ? (_dailySummary!['fiber'] as num?)?.toDouble() ?? 0.0
+      : _todayFoodLogs.fold(0.0, (total, item) => total + item.fiber);
+  
+  int get consumedWater => _dailySummary != null
+      ? (_dailySummary!['water'] as num?)?.toInt() ?? 0
+      : _todayWaterLogs.fold(0, (total, item) => total + item.amountMl);
+
+  double get burnedCalories => _dailySummary != null
+      ? (_dailySummary!['caloriesBurned'] as num?)?.toDouble() ?? 0.0
+      : _todayExerciseLogs.fold(0.0, (total, item) => total + item.caloriesBurned);
+
+  double get netCalories => consumedCalories - burnedCalories;
+  double get remainingCalories => targetCalories - netCalories;
+
+  double get calorieProgress => targetCalories > 0 ? (consumedCalories / targetCalories) : 0.0;
+  double get waterProgress => targetWater > 0 ? (consumedWater / targetWater) : 0.0;
+
+  double? get currentWeight => (_userProfile?['weight'] as num?)?.toDouble();
+  double? get goalWeight => (_userProfile?['goalWeight'] as num?)?.toDouble();
+
+  double? get userBmi {
+    final weight = currentWeight;
+    final height = (_userProfile?['height'] as num?)?.toDouble();
+    if (weight == null || height == null || height <= 0) return null;
+    final heightInMeters = height / 100.0;
+    return weight / (heightInMeters * heightInMeters);
+  }
+
+  DateTime? get weightLastUpdated {
+    final timestamp = _userProfile?['weightUpdatedAt'] as Timestamp? ?? _userProfile?['updatedAt'] as Timestamp?;
+    return timestamp?.toDate();
+  }
+
+  Future<void> updateWeight(double newWeight, double goalWeightValue) async {
+    final uid = _currentUid;
+    if (uid == null) return;
+    
+    final height = (_userProfile?['height'] as num?)?.toDouble() ?? 170.0;
+    final age = _userProfile?['age'] as int? ?? 25;
+    final gender = _userProfile?['gender'] as String? ?? 'Male';
+    final goal = _userProfile?['goal'] as String? ?? 'Maintain Weight';
+    final activityLevel = _userProfile?['activityLevel'] as String? ?? 'Sedentary';
+    
+    final newTargetCalories = HealthCalculator.calculateTargetCalories(
+      weight: newWeight,
+      height: height,
+      age: age,
+      gender: gender,
+      goal: goal,
+      activityLevel: activityLevel,
+    ).toDouble();
+
+    final newTargetWater = HealthCalculator.calculateTargetWater(
+      weight: newWeight,
+      activityLevel: activityLevel,
+    );
+
+    await FirebaseFirestore.instance.collection('users').doc(uid).update({
+      'weight': newWeight,
+      'goalWeight': goalWeightValue,
+      'targetCalories': newTargetCalories,
+      'targetWater': newTargetWater,
+      'weightUpdatedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  // Initialize and start listening to real-time streams
+  void init(String uid) {
+    if (_currentUid == uid) return; // Already listening to this user
+    
+    _currentUid = uid;
+    _isLoading = true;
+    _hasError = false;
+    _errorMessage = null;
+    notifyListeners();
+
+    // Try to load cached profile from SharedPreferences immediately
+    SharedPreferences.getInstance().then((prefs) {
+      final cachedStr = prefs.getString('cached_profile_$uid');
+      if (cachedStr != null && _userProfile == null) {
+        _userProfile = jsonDecode(cachedStr) as Map<String, dynamic>;
+        notifyListeners();
+      }
+    }).catchError((e) {
+      debugPrint('Error loading cached profile: $e');
+    });
+
+    // Cancel old subscriptions if any
+    _cancelSubscriptions();
+
+    // 1. Listen to user profile changes
+    _userSubscription = FirebaseFirestore.instance
+        .collection('users')
+        .doc(uid)
+        .snapshots()
+        .listen((snapshot) {
+      if (snapshot.exists) {
+        _userProfile = snapshot.data();
+        _syncDailySummary();
+        SharedPreferences.getInstance().then((prefs) {
+          prefs.setString('cached_profile_$uid', jsonEncode(snapshot.data()));
+        }).catchError((e) {
+          debugPrint('Error saving cached profile: $e');
+        });
+      }
+      _checkLoadingDone();
+    }, onError: (e) {
+      debugPrint('Error listening to user profile: $e');
+      _hasError = true;
+      _errorMessage = 'Failed to load user profile. Please check your connection.';
+      _checkLoadingDone();
+    });
+
+    final today = DateTime.now();
+    final dateStr = _formatDateKey(today);
+
+    // 1b. Listen to today's daily summary document
+    _summarySubscription = FirebaseFirestore.instance
+        .collection('daily_summary')
+        .doc(uid)
+        .collection('days')
+        .doc(dateStr)
+        .snapshots()
+        .listen((snapshot) {
+      if (snapshot.exists) {
+        _dailySummary = snapshot.data();
+      } else {
+        _dailySummary = null;
+      }
+      notifyListeners();
+    }, onError: (e) {
+      debugPrint('Error listening to daily summary: $e');
+    });
+
+    // 2. Listen to today's food logs
+    _foodSubscription = _foodRepository.getFoodLogsForDay(uid, today).listen((logs) {
+      _todayFoodLogs = logs;
+      _syncDailySummary();
+      _checkLoadingDone();
+    }, onError: (e) {
+      debugPrint('Error listening to food logs: $e');
+      _hasError = true;
+      _errorMessage = 'Failed to load daily food logs. Please try again.';
+      _checkLoadingDone();
+    });
+
+    // 3. Listen to today's water logs
+    _waterSubscription = _waterRepository.getWaterLogsForDay(uid, today).listen((logs) {
+      _todayWaterLogs = logs;
+      _syncDailySummary();
+      _checkLoadingDone();
+    }, onError: (e) {
+      debugPrint('Error listening to water logs: $e');
+      _hasError = true;
+      _errorMessage = 'Failed to load daily hydration logs. Please try again.';
+      _checkLoadingDone();
+    });
+
+    // 4. Listen to today's exercise logs
+    _exerciseSubscription = _exerciseRepository.getExerciseLogsForDay(uid, today).listen((logs) {
+      _todayExerciseLogs = logs;
+      _syncDailySummary();
+      _checkLoadingDone();
+    }, onError: (e) {
+      debugPrint('Error listening to exercise logs: $e');
+      _hasError = true;
+      _errorMessage = 'Failed to load daily workout logs. Please try again.';
+      _checkLoadingDone();
+    });
+  }
+
+  void _checkLoadingDone() {
+    if (_isLoading) {
+      _isLoading = false;
+    }
+    notifyListeners();
+  }
+
+  void _cancelSubscriptions() {
+    _userSubscription?.cancel();
+    _foodSubscription?.cancel();
+    _waterSubscription?.cancel();
+    _exerciseSubscription?.cancel();
+    _summarySubscription?.cancel();
+  }
+
+  String _formatDateKey(DateTime date) {
+    final year = date.year;
+    final month = date.month.toString().padLeft(2, '0');
+    final day = date.day.toString().padLeft(2, '0');
+    return '$year-$month-$day';
+  }
+
+  Future<void> _syncDailySummary() async {
+    final uid = _currentUid;
+    if (uid == null) return;
+    final dateStr = _formatDateKey(DateTime.now());
+
+    final breakfastLogs = _todayFoodLogs.where((log) => log.mealType == 'Breakfast');
+    final lunchLogs = _todayFoodLogs.where((log) => log.mealType == 'Lunch');
+    final dinnerLogs = _todayFoodLogs.where((log) => log.mealType == 'Dinner');
+    final snackLogs = _todayFoodLogs.where((log) => log.mealType == 'Snack');
+
+    final double caloriesConsumedVal = _todayFoodLogs.fold(0.0, (total, item) => total + item.calories);
+    final double proteinVal = _todayFoodLogs.fold(0.0, (total, item) => total + item.protein);
+    final double carbsVal = _todayFoodLogs.fold(0.0, (total, item) => total + item.carbs);
+    final double fatVal = _todayFoodLogs.fold(0.0, (total, item) => total + item.fat);
+    final double fiberVal = _todayFoodLogs.fold(0.0, (total, item) => total + item.fiber);
+    final int waterVal = _todayWaterLogs.fold(0, (total, item) => total + item.amountMl);
+    final double caloriesBurnedVal = _todayExerciseLogs.fold(0.0, (total, item) => total + item.caloriesBurned);
+    final int workoutMinutesVal = _todayExerciseLogs.fold(0, (total, item) => total + item.durationMinutes);
+
+    final summaryData = {
+      'caloriesConsumed': caloriesConsumedVal,
+      'caloriesGoal': targetCalories,
+      'protein': proteinVal,
+      'carbs': carbsVal,
+      'fat': fatVal,
+      'fiber': fiberVal,
+      'water': waterVal,
+      'waterGoal': targetWater,
+      'caloriesBurned': caloriesBurnedVal,
+      'workoutMinutes': workoutMinutesVal,
+      'breakfastCount': breakfastLogs.length,
+      'lunchCount': lunchLogs.length,
+      'dinnerCount': dinnerLogs.length,
+      'snackCount': snackLogs.length,
+      'updatedAt': FieldValue.serverTimestamp(),
+    };
+
+    await FirebaseFirestore.instance
+        .collection('daily_summary')
+        .doc(uid)
+        .collection('days')
+        .doc(dateStr)
+        .set(summaryData, SetOptions(merge: true));
+  }
+
+  // Quick Action: Log Water
+  Future<void> logWater(int amountMl) async {
+    if (_currentUid == null) return;
+    final log = WaterLog(
+      id: '',
+      amountMl: amountMl,
+      timestamp: DateTime.now(),
+    );
+    await _waterRepository.addWaterLog(_currentUid!, log);
+  }
+
+  // Quick Action: Delete Water Log
+  Future<void> deleteWaterLog(String logId) async {
+    if (_currentUid == null) return;
+    await _waterRepository.deleteWaterLog(_currentUid!, logId);
+  }
+
+  // Quick Action: Log Food
+  Future<void> logFood(FoodLog log) async {
+    if (_currentUid == null) return;
+    await _foodRepository.addFoodLog(_currentUid!, log);
+  }
+
+  // Quick Action: Delete Food Log
+  Future<void> deleteFoodLog(String logId) async {
+    if (_currentUid == null) return;
+    await _foodRepository.deleteFoodLog(_currentUid!, logId);
+  }
+
+  // Quick Action: Log Exercise
+  Future<void> logExercise(ExerciseLog log) async {
+    if (_currentUid == null) return;
+    await _exerciseRepository.addExerciseLog(_currentUid!, log);
+  }
+
+  // Quick Action: Delete Exercise Log
+  Future<void> deleteExerciseLog(String logId) async {
+    if (_currentUid == null) return;
+    await _exerciseRepository.deleteExerciseLog(_currentUid!, logId);
+  }
+
+  // Generate Personalized Insights
+  List<Map<String, dynamic>> getPersonalizedInsights() {
+    final List<Map<String, dynamic>> insights = [];
+
+    // 1. Water remaining rule
+    final waterRemaining = targetWater - consumedWater;
+    if (waterRemaining > 0) {
+      insights.add({
+        'type': 'hydration',
+        'title': 'Stay Hydrated',
+        'message': waterRemaining == 500
+            ? 'Drink 500ml more water today.'
+            : 'Drink ${waterRemaining}ml more water today.',
+        'color': Colors.lightBlue,
+        'icon': Icons.local_drink,
+      });
+    } else {
+      insights.add({
+        'type': 'hydration',
+        'title': 'Hydration Perfect',
+        'message': 'Great job meeting your hydration goal!',
+        'color': Colors.teal,
+        'icon': Icons.done_all,
+      });
+    }
+
+    // 2. Protein rule
+    if (consumedProtein < targetProtein * 0.6) {
+      insights.add({
+        'type': 'nutrition',
+        'title': 'Protein Intake',
+        'message': 'Increase your protein intake.',
+        'color': Colors.orange,
+        'icon': Icons.restaurant_menu,
+      });
+    }
+
+    // 3. Calorie goal rule
+    if (consumedCalories > 0 && remainingCalories.abs() <= 150) {
+      insights.add({
+        'type': 'nutrition',
+        'title': 'Calories Goal Met',
+        'message': 'Great job meeting your calorie goal!',
+        'color': Colors.green,
+        'icon': Icons.check_circle_outline,
+      });
+    }
+
+    // 4. Exercise walk rule
+    if (todayExerciseLogs.isEmpty) {
+      insights.add({
+        'type': 'activity',
+        'title': 'Daily Activity',
+        'message': 'Consider a light evening walk.',
+        'color': Colors.purple,
+        'icon': Icons.directions_walk,
+      });
+    }
+
+    // Fallback/Default insight if list is empty
+    if (insights.isEmpty) {
+      insights.add({
+        'type': 'general',
+        'title': 'Track your Progress',
+        'message': 'Log your food, water, and workouts to get personalized AI suggestions.',
+        'color': Colors.purple,
+        'icon': Icons.lightbulb_outline,
+      });
+    }
+
+    return insights;
+  }
+
+  @override
+  void dispose() {
+    _cancelSubscriptions();
+    super.dispose();
+  }
+}
+
+final DashboardController dashboardController = DashboardController();
