@@ -943,7 +943,7 @@ class _HomePageState extends State<HomePage> {
     final dinnerLogs = foodLogs
         .where((log) => log.mealType == 'Dinner')
         .toList();
-    final snackLogs = foodLogs.where((log) => log.mealType == 'Snack').toList();
+    final snackLogs = foodLogs.where((log) => log.mealType == 'Snack' || log.mealType == 'Snacks').toList();
 
     return Card(
       margin: const EdgeInsets.symmetric(
@@ -1065,8 +1065,7 @@ class _HomePageState extends State<HomePage> {
               children: [
                 IconButton(
                   icon: const Icon(Icons.add_circle, color: AppColors.primary),
-                  onPressed: () =>
-                      _showAddFoodDialog(context, defaultMealType: mealKey),
+                  onPressed: () => context.push('/food?mealType=$mealKey'),
                   tooltip: 'Add Food',
                 ),
                 if (itemsCount > 0)
@@ -1900,155 +1899,6 @@ class _HomePageState extends State<HomePage> {
   }
 
   // Dialogs for logging items
-  void _showAddFoodDialog(
-    BuildContext context, {
-    String defaultMealType = 'Breakfast',
-  }) {
-    final nameController = TextEditingController();
-    final caloriesController = TextEditingController();
-    final proteinController = TextEditingController();
-    final fatController = TextEditingController();
-    final carbsController = TextEditingController();
-    final fiberController = TextEditingController();
-    String selectedMealType = defaultMealType;
-
-    showDialog(
-      context: context,
-      builder: (context) {
-        return StatefulBuilder(
-          builder: (context, setStateDialog) {
-            return AlertDialog(
-              title: const Text('Log Meal'),
-              content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    TextField(
-                      controller: nameController,
-                      decoration: const InputDecoration(
-                        labelText: 'Food Item Name',
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    DropdownButtonFormField<String>(
-                      value: selectedMealType,
-                      decoration: const InputDecoration(labelText: 'Meal Type'),
-                      items: ['Breakfast', 'Lunch', 'Dinner', 'Snack']
-                          .map(
-                            (type) => DropdownMenuItem(
-                              value: type,
-                              child: Text(type),
-                            ),
-                          )
-                          .toList(),
-                      onChanged: (val) {
-                        if (val != null) {
-                          setStateDialog(() => selectedMealType = val);
-                        }
-                      },
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: caloriesController,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: 'Calories (kcal)',
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: proteinController,
-                            keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(
-                              labelText: 'Protein (g)',
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: TextField(
-                            controller: carbsController,
-                            keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(
-                              labelText: 'Carbs (g)',
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: fatController,
-                            keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(
-                              labelText: 'Fat (g)',
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: TextField(
-                            controller: fiberController,
-                            keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(
-                              labelText: 'Fiber (g)',
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Cancel'),
-                ),
-                TextButton(
-                  onPressed: () async {
-                    final name = nameController.text.trim();
-                    final cals =
-                        double.tryParse(caloriesController.text) ?? 0.0;
-                    final protein =
-                        double.tryParse(proteinController.text) ?? 0.0;
-                    final fat = double.tryParse(fatController.text) ?? 0.0;
-                    final carbs = double.tryParse(carbsController.text) ?? 0.0;
-                    final fiber = double.tryParse(fiberController.text) ?? 0.0;
-
-                    if (name.isNotEmpty && cals > 0) {
-                      final log = FoodLog(
-                        id: '',
-                        name: name,
-                        calories: cals,
-                        protein: protein,
-                        fat: fat,
-                        carbs: carbs,
-                        fiber: fiber,
-                        mealType: selectedMealType,
-                        timestamp: DateTime.now(),
-                      );
-                      final navigator = Navigator.of(context);
-                      await dashboardController.logFood(log);
-                      navigator.pop();
-                    }
-                  },
-                  child: const Text('Log'),
-                ),
-              ],
-            );
-          },
-        );
-      },
-    );
-  }
-
   void _showAddWorkoutDialog(BuildContext context) {
     final nameController = TextEditingController();
     final durationController = TextEditingController();

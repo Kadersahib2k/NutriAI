@@ -127,7 +127,10 @@ class AppRoutes {
       ),
       GoRoute(
         path: food,
-        builder: (context, state) => const FoodPage(),
+        builder: (context, state) {
+          final defaultMealType = state.uri.queryParameters['mealType'];
+          return FoodPage(defaultMealType: defaultMealType);
+        },
       ),
       GoRoute(
         path: scanFood,

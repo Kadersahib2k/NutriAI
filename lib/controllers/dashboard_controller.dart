@@ -70,33 +70,19 @@ class DashboardController extends ChangeNotifier {
   List<WaterLog> get todayWaterLogs => _todayWaterLogs;
   List<ExerciseLog> get todayExerciseLogs => _todayExerciseLogs;
 
-  double get consumedCalories => _dailySummary != null
-      ? (_dailySummary!['caloriesConsumed'] as num?)?.toDouble() ?? 0.0
-      : _todayFoodLogs.fold(0.0, (total, item) => total + item.calories);
+  double get consumedCalories => _todayFoodLogs.fold(0.0, (total, item) => total + item.calories);
 
-  double get consumedProtein => _dailySummary != null
-      ? (_dailySummary!['protein'] as num?)?.toDouble() ?? 0.0
-      : _todayFoodLogs.fold(0.0, (total, item) => total + item.protein);
+  double get consumedProtein => _todayFoodLogs.fold(0.0, (total, item) => total + item.protein);
 
-  double get consumedCarbs => _dailySummary != null
-      ? (_dailySummary!['carbs'] as num?)?.toDouble() ?? 0.0
-      : _todayFoodLogs.fold(0.0, (total, item) => total + item.carbs);
+  double get consumedCarbs => _todayFoodLogs.fold(0.0, (total, item) => total + item.carbs);
 
-  double get consumedFat => _dailySummary != null
-      ? (_dailySummary!['fat'] as num?)?.toDouble() ?? 0.0
-      : _todayFoodLogs.fold(0.0, (total, item) => total + item.fat);
+  double get consumedFat => _todayFoodLogs.fold(0.0, (total, item) => total + item.fat);
 
-  double get consumedFiber => _dailySummary != null
-      ? (_dailySummary!['fiber'] as num?)?.toDouble() ?? 0.0
-      : _todayFoodLogs.fold(0.0, (total, item) => total + item.fiber);
+  double get consumedFiber => _todayFoodLogs.fold(0.0, (total, item) => total + item.fiber);
   
-  int get consumedWater => _dailySummary != null
-      ? (_dailySummary!['water'] as num?)?.toInt() ?? 0
-      : _todayWaterLogs.fold(0, (total, item) => total + item.amountMl);
+  int get consumedWater => _todayWaterLogs.fold(0, (total, item) => total + item.amountMl);
 
-  double get burnedCalories => _dailySummary != null
-      ? (_dailySummary!['caloriesBurned'] as num?)?.toDouble() ?? 0.0
-      : _todayExerciseLogs.fold(0.0, (total, item) => total + item.caloriesBurned);
+  double get burnedCalories => _todayExerciseLogs.fold(0.0, (total, item) => total + item.caloriesBurned);
 
   double get netCalories => consumedCalories - burnedCalories;
   double get remainingCalories => targetCalories - netCalories;
@@ -288,13 +274,43 @@ class DashboardController extends ChangeNotifier {
     final breakfastLogs = _todayFoodLogs.where((log) => log.mealType == 'Breakfast');
     final lunchLogs = _todayFoodLogs.where((log) => log.mealType == 'Lunch');
     final dinnerLogs = _todayFoodLogs.where((log) => log.mealType == 'Dinner');
-    final snackLogs = _todayFoodLogs.where((log) => log.mealType == 'Snack');
+    final snackLogs = _todayFoodLogs.where((log) => log.mealType == 'Snack' || log.mealType == 'Snacks');
 
-    final double caloriesConsumedVal = _todayFoodLogs.fold(0.0, (total, item) => total + item.calories);
-    final double proteinVal = _todayFoodLogs.fold(0.0, (total, item) => total + item.protein);
-    final double carbsVal = _todayFoodLogs.fold(0.0, (total, item) => total + item.carbs);
-    final double fatVal = _todayFoodLogs.fold(0.0, (total, item) => total + item.fat);
-    final double fiberVal = _todayFoodLogs.fold(0.0, (total, item) => total + item.fiber);
+    // 1. Breakfast totals
+    final double bCal = breakfastLogs.fold(0.0, (acc, log) => acc + log.calories);
+    final double bProtein = breakfastLogs.fold(0.0, (acc, log) => acc + log.protein);
+    final double bCarbs = breakfastLogs.fold(0.0, (acc, log) => acc + log.carbs);
+    final double bFat = breakfastLogs.fold(0.0, (acc, log) => acc + log.fat);
+    final double bFiber = breakfastLogs.fold(0.0, (acc, log) => acc + log.fiber);
+
+    // 2. Lunch totals
+    final double lCal = lunchLogs.fold(0.0, (acc, log) => acc + log.calories);
+    final double lProtein = lunchLogs.fold(0.0, (acc, log) => acc + log.protein);
+    final double lCarbs = lunchLogs.fold(0.0, (acc, log) => acc + log.carbs);
+    final double lFat = lunchLogs.fold(0.0, (acc, log) => acc + log.fat);
+    final double lFiber = lunchLogs.fold(0.0, (acc, log) => acc + log.fiber);
+
+    // 3. Dinner totals
+    final double dCal = dinnerLogs.fold(0.0, (acc, log) => acc + log.calories);
+    final double dProtein = dinnerLogs.fold(0.0, (acc, log) => acc + log.protein);
+    final double dCarbs = dinnerLogs.fold(0.0, (acc, log) => acc + log.carbs);
+    final double dFat = dinnerLogs.fold(0.0, (acc, log) => acc + log.fat);
+    final double dFiber = dinnerLogs.fold(0.0, (acc, log) => acc + log.fiber);
+
+    // 4. Snacks/Snack totals
+    final double sCal = snackLogs.fold(0.0, (acc, log) => acc + log.calories);
+    final double sProtein = snackLogs.fold(0.0, (acc, log) => acc + log.protein);
+    final double sCarbs = snackLogs.fold(0.0, (acc, log) => acc + log.carbs);
+    final double sFat = snackLogs.fold(0.0, (acc, log) => acc + log.fat);
+    final double sFiber = snackLogs.fold(0.0, (acc, log) => acc + log.fiber);
+
+    // Explicit Daily Totals calculations
+    final double caloriesConsumedVal = bCal + lCal + dCal + sCal;
+    final double proteinVal = bProtein + lProtein + dProtein + sProtein;
+    final double carbsVal = bCarbs + lCarbs + dCarbs + sCarbs;
+    final double fatVal = bFat + lFat + dFat + sFat;
+    final double fiberVal = bFiber + lFiber + dFiber + sFiber;
+
     final int waterVal = _todayWaterLogs.fold(0, (total, item) => total + item.amountMl);
     final double caloriesBurnedVal = _todayExerciseLogs.fold(0.0, (total, item) => total + item.caloriesBurned);
     final int workoutMinutesVal = _todayExerciseLogs.fold(0, (total, item) => total + item.durationMinutes);
@@ -314,6 +330,27 @@ class DashboardController extends ChangeNotifier {
       'lunchCount': lunchLogs.length,
       'dinnerCount': dinnerLogs.length,
       'snackCount': snackLogs.length,
+      // Detailed meal breakdowns inside summary document
+      'breakfastCalories': bCal,
+      'breakfastProtein': bProtein,
+      'breakfastCarbs': bCarbs,
+      'breakfastFat': bFat,
+      'breakfastFiber': bFiber,
+      'lunchCalories': lCal,
+      'lunchProtein': lProtein,
+      'lunchCarbs': lCarbs,
+      'lunchFat': lFat,
+      'lunchFiber': lFiber,
+      'dinnerCalories': dCal,
+      'dinnerProtein': dProtein,
+      'dinnerCarbs': dCarbs,
+      'dinnerFat': dFat,
+      'dinnerFiber': dFiber,
+      'snacksCalories': sCal,
+      'snacksProtein': sProtein,
+      'snacksCarbs': sCarbs,
+      'snacksFat': sFat,
+      'snacksFiber': sFiber,
       'updatedAt': FieldValue.serverTimestamp(),
     };
 
