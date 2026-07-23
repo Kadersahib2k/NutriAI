@@ -10,6 +10,7 @@ import '../../controllers/dashboard_controller.dart';
 import '../../models/food_item.dart';
 import '../../models/food_log.dart';
 import '../../repositories/food_repository.dart';
+import '../../services/food_api_service.dart';
 import '../../utils/food_catalog.dart';
 
 class FoodPage extends StatefulWidget {
@@ -77,16 +78,7 @@ class _FoodPageState extends State<FoodPage> with SingleTickerProviderStateMixin
     CategoryItem('Drinks', Icons.local_drink_rounded, Colors.lightBlue),
   ];
 
-  // Category mapping catalog ids for custom filtering
-  final Map<String, List<String>> _categoryMappings = {
-    'Fruits': ['apple', 'banana', 'avocado', 'blueberries', 'strawberries'],
-    'Vegetables': ['broccoli', 'spinach_raw', 'sweet_potato_baked', 'tomato', 'cucumber'],
-    'Dairy': ['whole_milk', 'skim_milk', 'greek_yogurt_plain', 'cheddar_cheese'],
-    'Protein': ['chicken_breast', 'salmon', 'egg_whole', 'egg_white', 'tofu_firm', 'tuna_canned'],
-    'Fast Food': ['hamburger_mcd', 'french_fries_mcd', 'pizza_pepperoni_ph'],
-    'Snacks': ['almonds', 'peanut_butter', 'walnuts', 'cheddar_cheese', 'greek_yogurt_plain', 'apple', 'banana'],
-    'Drinks': ['orange_juice', 'coconut_water', 'whole_milk', 'skim_milk'],
-  };
+
 
   final List<String> _categories = [
     'Protein',
@@ -230,24 +222,42 @@ class _FoodPageState extends State<FoodPage> with SingleTickerProviderStateMixin
 
     // 1. High Protein Gap recommendation
     if (targetProtein - consumedProtein > 20) {
-      final chicken = FoodCatalog.defaultFoods.firstWhere((f) => f.id == 'chicken_breast');
-      final yogurt = FoodCatalog.defaultFoods.firstWhere((f) => f.id == 'greek_yogurt_plain');
+      final chicken = FoodCatalog.defaultFoods.firstWhere(
+        (f) => f.id == 'chicken_breast',
+        orElse: () => FoodCatalog.defaultFoods[0],
+      );
+      final yogurt = FoodCatalog.defaultFoods.firstWhere(
+        (f) => f.id == 'greek_yogurt_plain',
+        orElse: () => FoodCatalog.defaultFoods[0],
+      );
       list.add(chicken);
       list.add(yogurt);
     }
     
     // 2. High Fiber Gap recommendation
     if (targetFiber - consumedFiber > 5) {
-      final sweetPotato = FoodCatalog.defaultFoods.firstWhere((f) => f.id == 'sweet_potato_baked');
-      final apple = FoodCatalog.defaultFoods.firstWhere((f) => f.id == 'apple');
+      final sweetPotato = FoodCatalog.defaultFoods.firstWhere(
+        (f) => f.id == 'sweet_potato_baked',
+        orElse: () => FoodCatalog.defaultFoods[0],
+      );
+      final apple = FoodCatalog.defaultFoods.firstWhere(
+        (f) => f.id == 'apple',
+        orElse: () => FoodCatalog.defaultFoods[0],
+      );
       list.add(sweetPotato);
       list.add(apple);
     }
     
     // 3. Low Calorie fill foods
     if (remainingCalories < 400 && remainingCalories > 0) {
-      final cucumber = FoodCatalog.defaultFoods.firstWhere((f) => f.id == 'cucumber');
-      final berries = FoodCatalog.defaultFoods.firstWhere((f) => f.id == 'blueberries');
+      final cucumber = FoodCatalog.defaultFoods.firstWhere(
+        (f) => f.id == 'cucumber',
+        orElse: () => FoodCatalog.defaultFoods[0],
+      );
+      final berries = FoodCatalog.defaultFoods.firstWhere(
+        (f) => f.id == 'blueberries',
+        orElse: () => FoodCatalog.defaultFoods[0],
+      );
       list.add(cucumber);
       list.add(berries);
     }
@@ -261,7 +271,10 @@ class _FoodPageState extends State<FoodPage> with SingleTickerProviderStateMixin
       final defaults = ['salmon', 'almonds', 'banana'];
       for (final id in defaults) {
         if (!seen.contains(id)) {
-          final fItem = FoodCatalog.defaultFoods.firstWhere((f) => f.id == id, orElse: () => FoodCatalog.defaultFoods[0]);
+          final fItem = FoodCatalog.defaultFoods.firstWhere(
+            (f) => f.id == id,
+            orElse: () => FoodCatalog.defaultFoods[0],
+          );
           uniqueList.add(fItem);
           seen.add(id);
         }
@@ -287,72 +300,92 @@ class _FoodPageState extends State<FoodPage> with SingleTickerProviderStateMixin
     }
   }
 
-  void _performSearch() {
+  void _performSearch() async {
+    final currentQuery = _searchQuery.trim();
+    
     setState(() {
       _isSearchingLoading = true;
       _searchError = null;
     });
 
-    // Simulate search latency (to show loading shimmers nicely)
-    Timer(const Duration(milliseconds: 200), () {
-      if (!mounted) return;
-      try {
-        // --- Mocking Error Simulation ---
-        // Typing "error" in the search triggers a mock connection failure
-        if (_searchQuery.trim().toLowerCase() == 'error') {
-          throw Exception('Connection failed. Please check your internet connection.');
-        }
+    try {
+      // --- Mocking Error Simulation ---
+      // Typing "error" in the search triggers a mock connection failure
+      if (currentQuery.toLowerCase() == 'error') {
+        throw Exception('Connection failed. Please check your internet connection.');
+      }
 
-        // 1. If Category is Custom, filter custom items
+      // 1. If query is empty, load from presets/custom foods
+      if (currentQuery.isEmpty) {
+        List<FoodItem> results = [];
         if (_selectedCategory == 'Custom') {
-          final cleanQuery = _searchQuery.trim().toLowerCase();
-          setState(() {
-            _searchResults = _customFoods.where((food) {
-              return cleanQuery.isEmpty || 
-                  food.name.toLowerCase().contains(cleanQuery) || 
-                  food.brand.toLowerCase().contains(cleanQuery);
-            }).take(25).toList();
-            _isSearchingLoading = false;
-          });
-          return;
+          results = _customFoods;
+        } else {
+          // Start with default preset foods
+          List<FoodItem> source = FoodCatalog.defaultFoods;
+          if (_selectedCategory != 'All') {
+            final categoryLower = _selectedCategory.toLowerCase();
+            source = FoodCatalog.defaultFoods.where((food) {
+              final foodCat = food.category.toLowerCase();
+              if (categoryLower == 'fruits' && foodCat == 'fruit') return true;
+              if (categoryLower == 'vegetables' && foodCat == 'vegetable') return true;
+              if (categoryLower == 'drinks' && foodCat == 'beverage') return true;
+              return foodCat == categoryLower || food.category.replaceAll(' ', '').toLowerCase() == categoryLower.replaceAll(' ', '');
+            }).toList();
+          }
+          
+          results = source;
+          
+          // Merge custom foods if 'All' is selected
+          if (_selectedCategory == 'All') {
+            results = [...results, ..._customFoods];
+          }
         }
 
-        // 2. If Category is All or a specific mapping
-        List<FoodItem> source = FoodCatalog.defaultFoods;
-        if (_selectedCategory != 'All' && _categoryMappings.containsKey(_selectedCategory)) {
-          final validIds = _categoryMappings[_selectedCategory]!;
-          source = FoodCatalog.defaultFoods.where((food) => validIds.contains(food.id)).toList();
-        }
+        if (!mounted) return;
+        setState(() {
+          _searchResults = results.take(25).toList();
+          _isSearchingLoading = false;
+        });
+        return;
+      }
 
-        // 3. Search query filters (checks name and brand)
-        final cleanQuery = _searchQuery.trim().toLowerCase();
-        List<FoodItem> results = source.where((food) {
-          return cleanQuery.isEmpty || 
-              food.name.toLowerCase().contains(cleanQuery) || 
-              food.brand.toLowerCase().contains(cleanQuery);
-        }).take(25).toList();
+      // 2. If query is NOT empty, search custom foods and/or API
+      List<FoodItem> results = [];
+      
+      if (_selectedCategory == 'Custom') {
+        // Only search custom foods
+        results = _customFoods.where((food) {
+          return food.name.toLowerCase().contains(currentQuery.toLowerCase()) || 
+                 food.brand.toLowerCase().contains(currentQuery.toLowerCase());
+        }).toList();
+      } else {
+        // Fetch from API
+        final apiResults = await FoodApiService.searchFoods(currentQuery, category: _selectedCategory);
+        results = apiResults;
 
-        // 4. Merge user's custom foods if category is 'All'
+        // If category is 'All', also check local custom foods
         if (_selectedCategory == 'All') {
           final matchedCustom = _customFoods.where((food) {
-            return cleanQuery.isEmpty || 
-                food.name.toLowerCase().contains(cleanQuery) || 
-                food.brand.toLowerCase().contains(cleanQuery);
-          }).take(25).toList();
-          results = [...results, ...matchedCustom].take(25).toList();
+            return food.name.toLowerCase().contains(currentQuery.toLowerCase()) || 
+                   food.brand.toLowerCase().contains(currentQuery.toLowerCase());
+          }).toList();
+          results = [...results, ...matchedCustom];
         }
-
-        setState(() {
-          _searchResults = results;
-          _isSearchingLoading = false;
-        });
-      } catch (e) {
-        setState(() {
-          _searchError = e.toString().replaceAll('Exception: ', '');
-          _isSearchingLoading = false;
-        });
       }
-    });
+
+      if (!mounted) return;
+      setState(() {
+        _searchResults = results.take(25).toList();
+        _isSearchingLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _searchError = e.toString().replaceAll('Exception: ', '');
+        _isSearchingLoading = false;
+      });
+    }
   }
 
   @override
@@ -1571,6 +1604,12 @@ class _FoodPageState extends State<FoodPage> with SingleTickerProviderStateMixin
     try {
       // 1. If user checked save to library, add to Firestore custom library
       if (_saveToLibrary) {
+        // Query custom foods and check for duplicates by name
+        final existingCustoms = await _foodRepository.getCustomFoods(uid);
+        final isDuplicate = existingCustoms.any((existing) => existing.name.toLowerCase() == name.toLowerCase());
+        if (isDuplicate) {
+          throw Exception('A food item named "$name" already exists in your library.');
+        }
         await _foodRepository.addCustomFood(uid, newFoodItem);
         // Refresh local custom library list
         await _loadCustomFoods();
@@ -2051,6 +2090,24 @@ Calculated & Shared via NutriAI
                       width: double.infinity,
                       fit: BoxFit.cover,
                       cacheWidth: 800,
+                      loadingBuilder: (context, child, loadingProgress) {
+                        if (loadingProgress == null) return child;
+                        return Container(
+                          height: 160,
+                          width: double.infinity,
+                          color: widget.isDark ? AppColors.cardDark : Colors.grey[200],
+                          child: const Center(
+                            child: SizedBox(
+                              width: 24,
+                              height: 24,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                valueColor: AlwaysStoppedAnimation<Color>(AppColors.primary),
+                              ),
+                            ),
+                          ),
+                        );
+                      },
                       errorBuilder: (context, error, stackTrace) => Container(
                         height: 160,
                         color: widget.isDark ? AppColors.cardDark : Colors.grey[200],

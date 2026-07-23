@@ -150,11 +150,20 @@ class _ScanFoodPageState extends State<ScanFoodPage> with SingleTickerProviderSt
                   // Simulate random matching based on barcode length
                   FoodItem matched;
                   if (barcode.contains('1')) {
-                    matched = FoodCatalog.defaultFoods.firstWhere((f) => f.id == 'apple');
+                    matched = FoodCatalog.defaultFoods.firstWhere(
+                      (f) => f.id == 'apple',
+                      orElse: () => FoodCatalog.defaultFoods[0],
+                    );
                   } else if (barcode.contains('2')) {
-                    matched = FoodCatalog.defaultFoods.firstWhere((f) => f.id == 'chicken_breast');
+                    matched = FoodCatalog.defaultFoods.firstWhere(
+                      (f) => f.id == 'chicken_breast',
+                      orElse: () => FoodCatalog.defaultFoods[0],
+                    );
                   } else {
-                    matched = FoodCatalog.defaultFoods.firstWhere((f) => f.id == 'banana');
+                    matched = FoodCatalog.defaultFoods.firstWhere(
+                      (f) => f.id == 'banana',
+                      orElse: () => FoodCatalog.defaultFoods[0],
+                    );
                   }
                   _handleDetectedFood(matched, 'Manual Barcode $barcode');
                 }

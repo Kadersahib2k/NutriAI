@@ -16,6 +16,12 @@ class FoodItem {
   final double servingSize; // standard size quantity (e.g. 100.0)
   final String servingUnit; // unit of serving size (e.g. "g", "piece", "ml")
   final String category;    // e.g. "Protein", "Fruit", "Vegetable", "Grain", "Dairy", "Snack", "Beverage", "Other"
+  final String cuisine;     // e.g. "South Indian", "North Indian", "Western", "Other"
+  final String dietType;    // e.g. "Vegetarian", "Non-Vegetarian", "Vegan"
+  final List<String> mealTypes; // e.g. ["Breakfast", "Snack"]
+  final List<String> healthTags; // e.g. ["Weight Loss", "Muscle Gain", "Diabetes Friendly", "Heart Healthy", "High Protein", "High Fiber"]
+  final List<String> allergens;  // e.g. ["Milk", "Gluten", "Nuts", "Soy", "Eggs"]
+  final String mealTimeRecommendation; // e.g. "Morning", "Afternoon", "Night"
 
   FoodItem({
     required this.id,
@@ -33,6 +39,12 @@ class FoodItem {
     required this.servingSize,
     required this.servingUnit,
     required this.category,
+    this.cuisine = '',
+    this.dietType = 'Vegetarian',
+    this.mealTypes = const [],
+    this.healthTags = const [],
+    this.allergens = const [],
+    this.mealTimeRecommendation = '',
   });
 
   factory FoodItem.fromFirestore(DocumentSnapshot<Map<String, dynamic>> doc) {
@@ -53,6 +65,12 @@ class FoodItem {
       servingSize: (data['servingSize'] as num?)?.toDouble() ?? 100.0,
       servingUnit: data['servingUnit'] ?? 'g',
       category: data['category'] ?? 'Other',
+      cuisine: data['cuisine'] ?? '',
+      dietType: data['dietType'] ?? 'Vegetarian',
+      mealTypes: List<String>.from(data['mealTypes'] ?? []),
+      healthTags: List<String>.from(data['healthTags'] ?? []),
+      allergens: List<String>.from(data['allergens'] ?? []),
+      mealTimeRecommendation: data['mealTimeRecommendation'] ?? '',
     );
   }
 
@@ -72,6 +90,12 @@ class FoodItem {
       'servingSize': servingSize,
       'servingUnit': servingUnit,
       'category': category,
+      'cuisine': cuisine,
+      'dietType': dietType,
+      'mealTypes': mealTypes,
+      'healthTags': healthTags,
+      'allergens': allergens,
+      'mealTimeRecommendation': mealTimeRecommendation,
     };
   }
 
@@ -91,6 +115,12 @@ class FoodItem {
     double? servingSize,
     String? servingUnit,
     String? category,
+    String? cuisine,
+    String? dietType,
+    List<String>? mealTypes,
+    List<String>? healthTags,
+    List<String>? allergens,
+    String? mealTimeRecommendation,
   }) {
     return FoodItem(
       id: id ?? this.id,
@@ -108,6 +138,12 @@ class FoodItem {
       servingSize: servingSize ?? this.servingSize,
       servingUnit: servingUnit ?? this.servingUnit,
       category: category ?? this.category,
+      cuisine: cuisine ?? this.cuisine,
+      dietType: dietType ?? this.dietType,
+      mealTypes: mealTypes ?? this.mealTypes,
+      healthTags: healthTags ?? this.healthTags,
+      allergens: allergens ?? this.allergens,
+      mealTimeRecommendation: mealTimeRecommendation ?? this.mealTimeRecommendation,
     );
   }
 }
