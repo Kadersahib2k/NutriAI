@@ -6,7 +6,10 @@ import '../../app/theme/app_theme.dart';
 import '../../controllers/auth_controller.dart';
 import '../../controllers/dashboard_controller.dart';
 import '../../models/food_log.dart';
-import '../../models/exercise_log.dart';
+import '../../widgets/water_quick_add_button.dart';
+import '../../widgets/app_bottom_nav_bar.dart';
+import '../exercise/widgets/add_edit_exercise_dialog.dart';
+
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -160,13 +163,10 @@ class _HomePageState extends State<HomePage> {
                   // 6b. Weight Progress
                   _buildWeightCard(isDark),
 
-                  // 7. Quick Actions
-                  _buildQuickActionsCard(isDark),
-
-                  // 8. AI Recommendation (Insights Carousel)
+                  // 7. AI Recommendation (Insights Carousel)
                   _buildInsightsCarousel(isDark),
 
-                  // 9. Daily Tip Card
+                  // 8. Daily Tip Card
                   _buildDailyTipCard(isDark),
 
                   const SizedBox(height: AppTheme.space24),
@@ -176,6 +176,7 @@ class _HomePageState extends State<HomePage> {
           );
         },
       ),
+      bottomNavigationBar: const AppBottomNavBar(currentPath: '/home'),
     );
   }
 
@@ -707,13 +708,31 @@ class _HomePageState extends State<HomePage> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  'Water Progress',
-                  style: AppTextStyles.titleMedium.copyWith(
-                    fontWeight: FontWeight.bold,
+                InkWell(
+                  onTap: () => context.push('/water'),
+                  borderRadius: BorderRadius.circular(8),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'Water Progress',
+                          style: AppTextStyles.titleMedium.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        const Icon(Icons.chevron_right, color: AppColors.info, size: 20),
+                      ],
+                    ),
                   ),
                 ),
-                Icon(Icons.water_drop, color: AppColors.info),
+                IconButton(
+                  icon: const Icon(Icons.analytics_outlined, color: AppColors.info, size: 20),
+                  onPressed: () => context.push('/water'),
+                  tooltip: 'Detailed Water Tracker',
+                ),
               ],
             ),
             const SizedBox(height: AppTheme.space16),
@@ -805,97 +824,19 @@ class _HomePageState extends State<HomePage> {
             const SizedBox(height: AppTheme.space8),
             Row(
               children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () => dashboardController.logWater(250),
-                    style: OutlinedButton.styleFrom(
-                      side: BorderSide(
-                        color: AppColors.info.withValues(alpha: 0.4),
-                      ),
-                      padding: const EdgeInsets.symmetric(vertical: 10),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
-                    child: Text(
-                      '+250ml',
-                      style: TextStyle(
-                        color: AppColors.info,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ),
+                const Expanded(child: WaterQuickAddButton(amountMl: 100, label: '+100ml')),
                 const SizedBox(width: 8),
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () => dashboardController.logWater(500),
-                    style: OutlinedButton.styleFrom(
-                      side: BorderSide(
-                        color: AppColors.info.withValues(alpha: 0.4),
-                      ),
-                      padding: const EdgeInsets.symmetric(vertical: 10),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
-                    child: Text(
-                      '+500ml',
-                      style: TextStyle(
-                        color: AppColors.info,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ),
+                const Expanded(child: WaterQuickAddButton(amountMl: 250, label: '+250ml')),
+                const SizedBox(width: 8),
+                const Expanded(child: WaterQuickAddButton(amountMl: 500, label: '+500ml')),
               ],
             ),
             const SizedBox(height: 8),
             Row(
               children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () => dashboardController.logWater(750),
-                    style: OutlinedButton.styleFrom(
-                      side: BorderSide(
-                        color: AppColors.info.withValues(alpha: 0.4),
-                      ),
-                      padding: const EdgeInsets.symmetric(vertical: 10),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
-                    child: Text(
-                      '+750ml',
-                      style: TextStyle(
-                        color: AppColors.info,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ),
+                const Expanded(child: WaterQuickAddButton(amountMl: 750, label: '+750ml')),
                 const SizedBox(width: 8),
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () => dashboardController.logWater(1000),
-                    style: OutlinedButton.styleFrom(
-                      side: BorderSide(
-                        color: AppColors.info.withValues(alpha: 0.4),
-                      ),
-                      padding: const EdgeInsets.symmetric(vertical: 10),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
-                    child: Text(
-                      '+1L',
-                      style: TextStyle(
-                        color: AppColors.info,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ),
+                const Expanded(child: WaterQuickAddButton(amountMl: 1000, label: '+1L')),
               ],
             ),
           ],
@@ -1639,117 +1580,6 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  // 7. Quick Actions Card
-  Widget _buildQuickActionsCard(bool isDark) {
-    return Card(
-      margin: const EdgeInsets.symmetric(
-        horizontal: AppTheme.space8,
-        vertical: AppTheme.space8,
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(AppTheme.space16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Quick Actions',
-              style: AppTextStyles.titleMedium.copyWith(
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            const SizedBox(height: AppTheme.space16),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              physics: const BouncingScrollPhysics(),
-              child: Row(
-                children: [
-                  _buildQuickActionButton(
-                    'Add Meal',
-                    Icons.restaurant_menu,
-                    AppColors.primary,
-                    isDark,
-                    () => context.push('/food'),
-                  ),
-                  const SizedBox(width: 20),
-                  _buildQuickActionButton(
-                    'Scan Food',
-                    Icons.qr_code_scanner,
-                    Colors.teal,
-                    isDark,
-                    () => context.push('/scan-food'),
-                  ),
-                  const SizedBox(width: 20),
-                  _buildQuickActionButton(
-                    'Drink Water',
-                    Icons.local_drink,
-                    AppColors.info,
-                    isDark,
-                    () => context.push('/water'),
-                  ),
-                  const SizedBox(width: 20),
-                  _buildQuickActionButton(
-                    'Start Workout',
-                    Icons.directions_run,
-                    AppColors.error,
-                    isDark,
-                    () => context.push('/exercise'),
-                  ),
-                  const SizedBox(width: 20),
-                  _buildQuickActionButton(
-                    'AI Coach',
-                    Icons.chat,
-                    Colors.purple,
-                    isDark,
-                    () => context.push('/ai-chat'),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildQuickActionButton(
-    String label,
-    IconData icon,
-    Color color,
-    bool isDark,
-    VoidCallback onTap,
-  ) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(AppTheme.radius16),
-          child: Container(
-            width: 52,
-            height: 52,
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: color.withValues(alpha: 0.25),
-                width: 1,
-              ),
-            ),
-            child: Icon(icon, color: color, size: 24),
-          ),
-        ),
-        const SizedBox(height: AppTheme.space8),
-        Text(
-          label,
-          style: AppTextStyles.labelSmall.copyWith(
-            fontWeight: FontWeight.w600,
-            fontSize: 10,
-          ),
-        ),
-      ],
-    );
-  }
-
   // 8. AI Recommendation Carousel Widget
   Widget _buildInsightsCarousel(bool isDark) {
     final insights = dashboardController.getPersonalizedInsights();
@@ -1899,74 +1729,16 @@ class _HomePageState extends State<HomePage> {
   }
 
   // Dialogs for logging items
-  void _showAddWorkoutDialog(BuildContext context) {
-    final nameController = TextEditingController();
-    final durationController = TextEditingController();
-    final caloriesController = TextEditingController();
-
-    showDialog(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: const Text('Log Workout'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: nameController,
-                decoration: const InputDecoration(
-                  labelText: 'Activity (e.g. Running)',
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: durationController,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'Duration (minutes)',
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: caloriesController,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'Calories Burned (kcal)',
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel'),
-            ),
-            TextButton(
-              onPressed: () async {
-                final name = nameController.text.trim();
-                final dur = int.tryParse(durationController.text) ?? 0;
-                final cals = double.tryParse(caloriesController.text) ?? 0.0;
-
-                if (name.isNotEmpty && dur > 0 && cals > 0) {
-                  final log = ExerciseLog(
-                    id: '',
-                    activityName: name,
-                    durationMinutes: dur,
-                    caloriesBurned: cals,
-                    timestamp: DateTime.now(),
-                  );
-                  final navigator = Navigator.of(context);
-                  await dashboardController.logExercise(log);
-                  navigator.pop();
-                }
-              },
-              child: const Text('Log'),
-            ),
-          ],
-        );
-      },
+  void _showAddWorkoutDialog(BuildContext context) async {
+    final log = await AddEditExerciseDialog.show(
+      context,
+      initialDate: DateTime.now(),
     );
+    if (log != null) {
+      await dashboardController.logExercise(log);
+    }
   }
+
 
   void _showSignOutDialog(BuildContext context) {
     showDialog(

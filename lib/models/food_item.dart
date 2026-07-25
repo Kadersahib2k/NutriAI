@@ -22,6 +22,11 @@ class FoodItem {
   final List<String> healthTags; // e.g. ["Weight Loss", "Muscle Gain", "Diabetes Friendly", "Heart Healthy", "High Protein", "High Fiber"]
   final List<String> allergens;  // e.g. ["Milk", "Gluten", "Nuts", "Soy", "Eggs"]
   final String mealTimeRecommendation; // e.g. "Morning", "Afternoon", "Night"
+  final double saturatedFat;     // in grams (e.g. 2.5)
+  final String ingredients;      // ingredients list text
+  final String nutritionGrade;   // e.g. "a", "b", "c", "d", "e"
+  final int? novaGroup;          // e.g. 1, 2, 3, 4
+  final String ecoScore;         // e.g. "a", "b", "c", "d", "e", "unknown"
 
   FoodItem({
     required this.id,
@@ -45,6 +50,11 @@ class FoodItem {
     this.healthTags = const [],
     this.allergens = const [],
     this.mealTimeRecommendation = '',
+    this.saturatedFat = 0.0,
+    this.ingredients = '',
+    this.nutritionGrade = '',
+    this.novaGroup,
+    this.ecoScore = '',
   });
 
   factory FoodItem.fromFirestore(DocumentSnapshot<Map<String, dynamic>> doc) {
@@ -71,6 +81,11 @@ class FoodItem {
       healthTags: List<String>.from(data['healthTags'] ?? []),
       allergens: List<String>.from(data['allergens'] ?? []),
       mealTimeRecommendation: data['mealTimeRecommendation'] ?? '',
+      saturatedFat: (data['saturatedFat'] as num?)?.toDouble() ?? 0.0,
+      ingredients: data['ingredients'] ?? '',
+      nutritionGrade: data['nutritionGrade'] ?? '',
+      novaGroup: (data['novaGroup'] as num?)?.toInt(),
+      ecoScore: data['ecoScore'] ?? '',
     );
   }
 
@@ -96,6 +111,11 @@ class FoodItem {
       'healthTags': healthTags,
       'allergens': allergens,
       'mealTimeRecommendation': mealTimeRecommendation,
+      'saturatedFat': saturatedFat,
+      'ingredients': ingredients,
+      'nutritionGrade': nutritionGrade,
+      'novaGroup': novaGroup,
+      'ecoScore': ecoScore,
     };
   }
 
@@ -121,6 +141,11 @@ class FoodItem {
     List<String>? healthTags,
     List<String>? allergens,
     String? mealTimeRecommendation,
+    double? saturatedFat,
+    String? ingredients,
+    String? nutritionGrade,
+    int? novaGroup,
+    String? ecoScore,
   }) {
     return FoodItem(
       id: id ?? this.id,
@@ -144,6 +169,11 @@ class FoodItem {
       healthTags: healthTags ?? this.healthTags,
       allergens: allergens ?? this.allergens,
       mealTimeRecommendation: mealTimeRecommendation ?? this.mealTimeRecommendation,
+      saturatedFat: saturatedFat ?? this.saturatedFat,
+      ingredients: ingredients ?? this.ingredients,
+      nutritionGrade: nutritionGrade ?? this.nutritionGrade,
+      novaGroup: novaGroup ?? this.novaGroup,
+      ecoScore: ecoScore ?? this.ecoScore,
     );
   }
 }

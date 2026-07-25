@@ -53,13 +53,25 @@ class DashboardController extends ChangeNotifier {
   String get userName => _userProfile?['name'] ?? 'User';
   String get userGoal => _userProfile?['goal'] ?? 'Maintain Weight';
   int get userStreak => _userProfile?['streak'] as int? ?? 5;
+  int get waterCurrentStreak => _userProfile?['waterCurrentStreak'] as int? ?? 0;
+  int get waterBestStreak => _userProfile?['waterBestStreak'] as int? ?? 0;
+  String get userActivityLevel => _userProfile?['activityLevel'] ?? 'Sedentary';
   double get targetCalories => _dailySummary != null
       ? (_dailySummary!['caloriesGoal'] as num?)?.toDouble() ?? (_userProfile?['targetCalories'] as num?)?.toDouble() ?? 2000.0
       : (_userProfile?['targetCalories'] as num?)?.toDouble() ?? 2000.0;
 
-  int get targetWater => _dailySummary != null
-      ? (_dailySummary!['waterGoal'] as num?)?.toInt() ?? (_userProfile?['targetWater'] as num?)?.toInt() ?? 2500
-      : (_userProfile?['targetWater'] as num?)?.toInt() ?? 2500;
+  int get exerciseHydrationOffset {
+    final activeMinutes = _todayExerciseLogs.fold(0, (acc, log) => acc + log.durationMinutes);
+    // Add +350ml extra hydration target per 30 mins of exercise
+    return (activeMinutes / 30 * 350).round();
+  }
+
+  int get targetWater {
+    final baseWater = _dailySummary != null
+        ? (_dailySummary!['waterGoal'] as num?)?.toInt() ?? (_userProfile?['targetWater'] as num?)?.toInt() ?? 2500
+        : (_userProfile?['targetWater'] as num?)?.toInt() ?? 2500;
+    return baseWater + exerciseHydrationOffset;
+  }
   
   double get targetCarbs => (targetCalories * 0.50) / 4.0;
   double get targetProtein => (targetCalories * 0.20) / 4.0;
@@ -324,8 +336,13 @@ class DashboardController extends ChangeNotifier {
       'fiber': fiberVal,
       'water': waterVal,
       'waterGoal': targetWater,
+      'waterConsumed': waterVal,
+      'remainingWater': (targetWater - waterVal).clamp(0, targetWater),
+      'completionPercentage': targetWater > 0 ? (waterVal / targetWater * 100) : 0.0,
       'caloriesBurned': caloriesBurnedVal,
       'workoutMinutes': workoutMinutesVal,
+      'workoutDuration': workoutMinutesVal,
+      'workoutCount': _todayExerciseLogs.length,
       'breakfastCount': breakfastLogs.length,
       'lunchCount': lunchLogs.length,
       'dinnerCount': dinnerLogs.length,
@@ -354,12 +371,89 @@ class DashboardController extends ChangeNotifier {
       'updatedAt': FieldValue.serverTimestamp(),
     };
 
-    await FirebaseFirestore.instance
+    final batch = FirebaseFirestore.instance.batch();
+
+    // 1. Write to daily_summary/uid/days/yyyy-MM-dd
+    final docRef1 = FirebaseFirestore.instance
         .collection('daily_summary')
         .doc(uid)
         .collection('days')
-        .doc(dateStr)
-        .set(summaryData, SetOptions(merge: true));
+        .doc(dateStr);
+    batch.set(docRef1, summaryData, SetOptions(merge: true));
+
+    // 2. Write to daily_summary/uid/yyyy-MM-dd (Task 8 path)
+    final docRef2 = FirebaseFirestore.instance
+        .collection('daily_summary')
+        .doc(uid)
+        .collection(dateStr)
+        .doc('summary');
+    batch.set(docRef2, summaryData, SetOptions(merge: true));
+
+    await batch.commit();
+
+    // Update daily hydration streak in Firestore user profile
+    await _updateHydrationStreak();
+  }
+
+  Future<void> _updateHydrationStreak() async {
+    final uid = _currentUid;
+    if (uid == null) return;
+
+    try {
+      final snapshot = await FirebaseFirestore.instance
+          .collection('daily_summary')
+          .doc(uid)
+          .collection('days')
+          .orderBy(FieldPath.documentId, descending: true)
+          .limit(30)
+          .get();
+
+      final docs = snapshot.docs;
+      final Map<String, bool> goalMetMap = {};
+      for (final doc in docs) {
+        final data = doc.data();
+        final int water = data['water'] as int? ?? 0;
+        final int target = data['waterGoal'] as int? ?? 2500;
+        goalMetMap[doc.id] = water >= target;
+      }
+
+      int streak = 0;
+      DateTime checkDate = DateTime.now();
+
+      final todayKey = _formatDateKey(checkDate);
+      if (goalMetMap[todayKey] == true) {
+        streak++;
+      }
+
+      while (true) {
+        checkDate = checkDate.subtract(const Duration(days: 1));
+        final key = _formatDateKey(checkDate);
+
+        if (goalMetMap.containsKey(key)) {
+          if (goalMetMap[key] == true) {
+            streak++;
+          } else {
+            break;
+          }
+        } else {
+          break;
+        }
+      }
+
+      final currentStreak = (streak == 0 && goalMetMap[todayKey] == true) ? 1 : streak;
+
+      int bestStreak = _userProfile?['waterBestStreak'] as int? ?? 0;
+      if (currentStreak > bestStreak) {
+        bestStreak = currentStreak;
+      }
+
+      await FirebaseFirestore.instance.collection('users').doc(uid).update({
+        'waterCurrentStreak': currentStreak,
+        'waterBestStreak': bestStreak,
+      });
+    } catch (e) {
+      debugPrint('Error updating hydration streak: $e');
+    }
   }
 
   // Quick Action: Log Water
@@ -376,7 +470,23 @@ class DashboardController extends ChangeNotifier {
   // Quick Action: Delete Water Log
   Future<void> deleteWaterLog(String logId) async {
     if (_currentUid == null) return;
-    await _waterRepository.deleteWaterLog(_currentUid!, logId);
+    DateTime logDate = DateTime.now();
+    try {
+      final log = _todayWaterLogs.firstWhere((l) => l.id == logId);
+      logDate = log.timestamp;
+    } catch (_) {}
+    await _waterRepository.deleteWaterLog(_currentUid!, logId, logDate);
+  }
+
+  // Quick Action: Update Water Log amount
+  Future<void> updateWaterLog(String logId, int newAmount) async {
+    if (_currentUid == null) return;
+    DateTime logDate = DateTime.now();
+    try {
+      final log = _todayWaterLogs.firstWhere((l) => l.id == logId);
+      logDate = log.timestamp;
+    } catch (_) {}
+    await _waterRepository.updateWaterLog(_currentUid!, logId, logDate, newAmount);
   }
 
   // Quick Action: Log Food

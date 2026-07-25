@@ -7,6 +7,7 @@ import '../../controllers/auth_controller.dart';
 import '../../controllers/dashboard_controller.dart';
 import '../../models/food_item.dart';
 import '../../models/food_log.dart';
+import '../../services/food_api_service.dart';
 import '../../utils/food_catalog.dart';
 
 class ScanFoodPage extends StatefulWidget {
@@ -60,21 +61,54 @@ class _ScanFoodPageState extends State<ScanFoodPage> with SingleTickerProviderSt
     _autoDetectTimer?.cancel();
     _autoDetectTimer = Timer(const Duration(seconds: 4), () {
       if (mounted && _isScanning) {
-        // Automatically mock-detect a "Greek Yogurt" barcode
-        final yogurt = FoodCatalog.defaultFoods.firstWhere(
-          (food) => food.id == 'greek_yogurt_plain',
-          orElse: () => FoodCatalog.defaultFoods[0],
-        );
-        _handleDetectedFood(yogurt, "Barcode 400923001");
+        // Automatically scan a real product barcode (Jasmine Rice: 737628011307)
+        _lookupBarcodeAndHandle('737628011307', 'Auto Detected');
       }
     });
   }
 
-  void _handleDetectedFood(FoodItem item, String barcodeSource) {
+  void _lookupBarcodeAndHandle(String barcode, String sourceName) async {
     setState(() {
       _isScanning = false;
     });
 
+    // Show quick loading indicator
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => const Center(
+        child: Card(
+          child: Padding(
+            padding: EdgeInsets.all(24.0),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                CircularProgressIndicator(),
+                SizedBox(height: 16),
+                Text('Scanning product barcode...'),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    try {
+      final foodItem = await FoodApiService.lookupBarcode(barcode);
+      if (!mounted) return;
+      Navigator.pop(context); // Close loading dialog
+
+      final targetItem = foodItem ?? FoodCatalog.defaultFoods.first;
+      _handleDetectedFood(targetItem, sourceName);
+    } catch (_) {
+      if (!mounted) return;
+      Navigator.pop(context); // Close loading dialog
+      final fallbackItem = FoodCatalog.defaultFoods.first;
+      _handleDetectedFood(fallbackItem, sourceName);
+    }
+  }
+
+  void _handleDetectedFood(FoodItem item, String barcodeSource) {
     // Short success vibration indicator in UI
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -131,7 +165,7 @@ class _ScanFoodPageState extends State<ScanFoodPage> with SingleTickerProviderSt
                 keyboardType: TextInputType.number,
                 decoration: const InputDecoration(
                   labelText: 'Barcode Number',
-                  hintText: 'e.g. 400123456789',
+                  hintText: 'e.g. 737628011307',
                   prefixIcon: Icon(Icons.tag),
                 ),
               ),
@@ -147,25 +181,7 @@ class _ScanFoodPageState extends State<ScanFoodPage> with SingleTickerProviderSt
                 final barcode = controller.text.trim();
                 Navigator.pop(context);
                 if (barcode.isNotEmpty) {
-                  // Simulate random matching based on barcode length
-                  FoodItem matched;
-                  if (barcode.contains('1')) {
-                    matched = FoodCatalog.defaultFoods.firstWhere(
-                      (f) => f.id == 'apple',
-                      orElse: () => FoodCatalog.defaultFoods[0],
-                    );
-                  } else if (barcode.contains('2')) {
-                    matched = FoodCatalog.defaultFoods.firstWhere(
-                      (f) => f.id == 'chicken_breast',
-                      orElse: () => FoodCatalog.defaultFoods[0],
-                    );
-                  } else {
-                    matched = FoodCatalog.defaultFoods.firstWhere(
-                      (f) => f.id == 'banana',
-                      orElse: () => FoodCatalog.defaultFoods[0],
-                    );
-                  }
-                  _handleDetectedFood(matched, 'Manual Barcode $barcode');
+                  _lookupBarcodeAndHandle(barcode, 'Manual Barcode');
                 }
               },
               child: const Text('Lookup'),
@@ -177,7 +193,7 @@ class _ScanFoodPageState extends State<ScanFoodPage> with SingleTickerProviderSt
   }
 
   void _simulateUploadFromGallery() {
-    // Show spinner and mock finding a food
+    // Show spinner and mock finding a food by barcode
     showDialog(
       context: context,
       barrierDismissible: false,
@@ -201,11 +217,8 @@ class _ScanFoodPageState extends State<ScanFoodPage> with SingleTickerProviderSt
     Timer(const Duration(seconds: 2), () {
       Navigator.pop(context); // Close loading dialog
       if (mounted) {
-        final salmon = FoodCatalog.defaultFoods.firstWhere(
-          (food) => food.id == 'salmon',
-          orElse: () => FoodCatalog.defaultFoods[0],
-        );
-        _handleDetectedFood(salmon, "Uploaded Photo");
+        // Run a real query with a known barcode (e.g. Parle-G biscuit or Nutella or Jasmine Rice)
+        _lookupBarcodeAndHandle('737628011307', 'Uploaded Image');
       }
     });
   }
@@ -480,6 +493,182 @@ class _NutritionDetailSheetFromScannerState extends State<_NutritionDetailSheetF
   double get _carbs => widget.item.carbs * _multiplier;
   double get _fat => widget.item.fat * _multiplier;
   double get _fiber => widget.item.fiber * _multiplier;
+  double get _saturatedFat => widget.item.saturatedFat * _multiplier;
+
+  Widget _buildNutriScoreBadge(String grade) {
+    if (grade.isEmpty) return const SizedBox();
+    final cleanGrade = grade.toLowerCase();
+    Color badgeColor;
+    switch (cleanGrade) {
+      case 'a': badgeColor = const Color(0xFF038141); break;
+      case 'b': badgeColor = const Color(0xFF85BB2F); break;
+      case 'c': badgeColor = const Color(0xFFFECB02); break;
+      case 'd': badgeColor = const Color(0xFFEE8100); break;
+      case 'e': badgeColor = const Color(0xFFE63E11); break;
+      default: badgeColor = Colors.grey;
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: badgeColor,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        'Nutri-Score ${cleanGrade.toUpperCase()}',
+        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 11),
+      ),
+    );
+  }
+
+  Widget _buildNovaGroupBadge(int? group) {
+    if (group == null) return const SizedBox();
+    Color badgeColor;
+    String label;
+    switch (group) {
+      case 1: badgeColor = const Color(0xFF00A651); label = 'NOVA 1 (Unprocessed)'; break;
+      case 2: badgeColor = const Color(0xFFF39C12); label = 'NOVA 2 (Culinary)'; break;
+      case 3: badgeColor = const Color(0xFFE67E22); label = 'NOVA 3 (Processed)'; break;
+      case 4: badgeColor = const Color(0xFFC0392B); label = 'NOVA 4 (Ultra-processed)'; break;
+      default: badgeColor = Colors.grey; label = 'NOVA $group';
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: badgeColor.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: badgeColor, width: 1),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(color: badgeColor, fontWeight: FontWeight.bold, fontSize: 10),
+      ),
+    );
+  }
+
+  Widget _buildEcoScoreBadge(String grade) {
+    if (grade.isEmpty) return const SizedBox();
+    final cleanGrade = grade.toLowerCase();
+    Color badgeColor;
+    switch (cleanGrade) {
+      case 'a': badgeColor = const Color(0xFF1E824C); break;
+      case 'b': badgeColor = const Color(0xFF2ECC71); break;
+      case 'c': badgeColor = const Color(0xFFF1C40F); break;
+      case 'd': badgeColor = const Color(0xFFE67E22); break;
+      case 'e': badgeColor = const Color(0xFFE74C3C); break;
+      default: badgeColor = Colors.grey;
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: badgeColor.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: badgeColor, width: 1),
+      ),
+      child: Text(
+        'Eco-Score ${cleanGrade.toUpperCase()}',
+        style: TextStyle(color: badgeColor, fontWeight: FontWeight.bold, fontSize: 10),
+      ),
+    );
+  }
+
+  Widget _buildProductMetadataSection() {
+    final item = widget.item;
+    final hasGrade = item.nutritionGrade.isNotEmpty;
+    final hasNova = item.novaGroup != null;
+    final hasEco = item.ecoScore.isNotEmpty;
+    final hasIngredients = item.ingredients.isNotEmpty;
+
+    if (!hasGrade && !hasNova && !hasEco && !hasIngredients) {
+      return const SizedBox();
+    }
+
+    final cardBg = AppColors.cardDark;
+    final cardBorder = AppColors.borderDark;
+
+    return Container(
+      margin: const EdgeInsets.only(top: 16),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: cardBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.info_outline_rounded, color: AppColors.primary, size: 20),
+              const SizedBox(width: 8),
+              Text(
+                'Open Food Facts Insights',
+                style: AppTextStyles.bodyMedium.copyWith(fontWeight: FontWeight.bold, color: Colors.white),
+              ),
+            ],
+          ),
+          const Divider(color: AppColors.borderDark, height: 20),
+          if (hasGrade || hasNova || hasEco) ...[
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                _buildNutriScoreBadge(item.nutritionGrade),
+                _buildNovaGroupBadge(item.novaGroup),
+                _buildEcoScoreBadge(item.ecoScore),
+              ],
+            ),
+            const SizedBox(height: 16),
+          ],
+          // Saturated Fat highlight row
+          if (widget.item.saturatedFat > 0) ...[
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Saturated Fat:',
+                  style: AppTextStyles.bodySmall.copyWith(color: Colors.white70, fontWeight: FontWeight.bold),
+                ),
+                Text(
+                  '${_saturatedFat.toStringAsFixed(1)}g',
+                  style: AppTextStyles.bodySmall.copyWith(color: Colors.white, fontWeight: FontWeight.bold),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+          ],
+          if (hasIngredients) ...[
+            Text(
+              'Ingredients',
+              style: AppTextStyles.bodySmall.copyWith(
+                fontWeight: FontWeight.bold,
+                color: Colors.white70,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppColors.backgroundDark,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: cardBorder, width: 0.5),
+              ),
+              constraints: const BoxConstraints(maxHeight: 120),
+              child: SingleChildScrollView(
+                child: Text(
+                  item.ingredients,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    height: 1.4,
+                    color: Colors.white70,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -584,6 +773,8 @@ class _NutritionDetailSheetFromScannerState extends State<_NutritionDetailSheetF
                 _buildMacroDetailItem('Fiber', _fiber, 0, Colors.teal, showPct: false),
               ],
             ),
+            // Open Food Facts insights section
+            _buildProductMetadataSection(),
             const Divider(color: AppColors.borderDark, height: 24),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,

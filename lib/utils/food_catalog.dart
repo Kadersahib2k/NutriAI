@@ -613,7 +613,7 @@ class FoodCatalog {
       mealTypes.add('Snack');
     }
     if (drinkKeywords.any((k) => nameLower.contains(k) || idLower.contains(k)) || categoryLower == 'beverage') {
-      mealTypes.add('Snack'); // Drinks are snacks/beverages
+      mealTypes.add('Snack'); // Drinks are suitable as snack-time beverages
     }
     if (nameLower.contains('rice') || nameLower.contains('pulao') || nameLower.contains('khichdi') || 
         nameLower.contains('roti') || nameLower.contains('chapati') || nameLower.contains('phulka') || 

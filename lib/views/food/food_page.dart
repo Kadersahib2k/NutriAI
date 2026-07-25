@@ -12,6 +12,7 @@ import '../../models/food_log.dart';
 import '../../repositories/food_repository.dart';
 import '../../services/food_api_service.dart';
 import '../../utils/food_catalog.dart';
+import '../../widgets/app_bottom_nav_bar.dart';
 
 class FoodPage extends StatefulWidget {
   final String? defaultMealType;
@@ -309,12 +310,6 @@ class _FoodPageState extends State<FoodPage> with SingleTickerProviderStateMixin
     });
 
     try {
-      // --- Mocking Error Simulation ---
-      // Typing "error" in the search triggers a mock connection failure
-      if (currentQuery.toLowerCase() == 'error') {
-        throw Exception('Connection failed. Please check your internet connection.');
-      }
-
       // 1. If query is empty, load from presets/custom foods
       if (currentQuery.isEmpty) {
         List<FoodItem> results = [];
@@ -416,6 +411,7 @@ class _FoodPageState extends State<FoodPage> with SingleTickerProviderStateMixin
           _buildCustomTab(isDark),
         ],
       ),
+      bottomNavigationBar: const AppBottomNavBar(currentPath: '/food'),
     );
   }
 
@@ -509,24 +505,14 @@ class _FoodPageState extends State<FoodPage> with SingleTickerProviderStateMixin
         decoration: InputDecoration(
           hintText: 'Search foods (e.g. Apple, Chicken...)',
           prefixIcon: const Icon(Icons.search_rounded, color: AppColors.primary),
-          suffixIcon: Row(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              if (_searchQuery.isNotEmpty)
-                IconButton(
+          suffixIcon: _searchQuery.isNotEmpty
+              ? IconButton(
                   icon: const Icon(Icons.clear_rounded),
                   onPressed: () {
                     _searchController.clear();
                   },
-                ),
-              IconButton(
-                icon: const Icon(Icons.qr_code_scanner, color: AppColors.primary),
-                tooltip: 'Scan Barcode',
-                onPressed: () => context.push('/scan-food'),
-              ),
-            ],
-          ),
+                )
+              : null,
           filled: true,
           fillColor: isDark ? AppColors.cardDark : Colors.white,
           contentPadding: const EdgeInsets.symmetric(vertical: 14.0),
@@ -1791,6 +1777,7 @@ class _NutritionDetailSheetState extends State<_NutritionDetailSheet> {
   double get _sugar => widget.item.sugar * _multiplier;
   double get _sodium => widget.item.sodium * _multiplier;
   double get _potassium => widget.item.potassium * _multiplier;
+  double get _saturatedFat => widget.item.saturatedFat * _multiplier;
 
   double get _sliderMax {
     final lower = _selectedUnit.toLowerCase();
@@ -1898,12 +1885,14 @@ Calculated & Shared via NutriAI
     const double dvFiber = 25;
     const double dvSodium = 2300;
     const double dvPotassium = 3500;
+    const double dvSaturatedFat = 20;
 
     final double fatPct = (_fat / dvFat) * 100;
     final double carbsPct = (_carbs / dvCarbs) * 100;
     final double fiberPct = (_fiber / dvFiber) * 100;
     final double sodiumPct = (_sodium / dvSodium) * 100;
     final double potassiumPct = (_potassium / dvPotassium) * 100;
+    final double saturatedFatPct = (_saturatedFat / dvSaturatedFat) * 100;
 
     final labelColor = widget.isDark ? Colors.white : Colors.black;
     final labelBg = widget.isDark ? AppColors.cardDark : Colors.white;
@@ -1966,6 +1955,8 @@ Calculated & Shared via NutriAI
           
           // Total Fat
           _buildFdaLabelRow('Total Fat', '${_fat.toStringAsFixed(1)}g', '${fatPct.toStringAsFixed(0)}%', labelColor, isBold: true),
+          const Divider(height: 2, thickness: 0.5, color: Colors.grey),
+          _buildFdaLabelRow('  Saturated Fat', '${_saturatedFat.toStringAsFixed(1)}g', '${saturatedFatPct.toStringAsFixed(0)}%', labelColor, indent: 12),
           const Divider(height: 4, thickness: 1, color: Colors.grey),
           
           // Sodium
@@ -2035,6 +2026,164 @@ Calculated & Shared via NutriAI
     );
   }
 
+  Widget _buildNutriScoreBadge(String grade) {
+    if (grade.isEmpty) return const SizedBox();
+    final cleanGrade = grade.toLowerCase();
+    Color badgeColor;
+    switch (cleanGrade) {
+      case 'a': badgeColor = const Color(0xFF038141); break;
+      case 'b': badgeColor = const Color(0xFF85BB2F); break;
+      case 'c': badgeColor = const Color(0xFFFECB02); break;
+      case 'd': badgeColor = const Color(0xFFEE8100); break;
+      case 'e': badgeColor = const Color(0xFFE63E11); break;
+      default: badgeColor = Colors.grey;
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: badgeColor,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        'Nutri-Score ${cleanGrade.toUpperCase()}',
+        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 11),
+      ),
+    );
+  }
+
+  Widget _buildNovaGroupBadge(int? group) {
+    if (group == null) return const SizedBox();
+    Color badgeColor;
+    String label;
+    switch (group) {
+      case 1: badgeColor = const Color(0xFF00A651); label = 'NOVA 1 (Unprocessed)'; break;
+      case 2: badgeColor = const Color(0xFFF39C12); label = 'NOVA 2 (Culinary)'; break;
+      case 3: badgeColor = const Color(0xFFE67E22); label = 'NOVA 3 (Processed)'; break;
+      case 4: badgeColor = const Color(0xFFC0392B); label = 'NOVA 4 (Ultra-processed)'; break;
+      default: badgeColor = Colors.grey; label = 'NOVA $group';
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: badgeColor.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: badgeColor, width: 1),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(color: badgeColor, fontWeight: FontWeight.bold, fontSize: 10),
+      ),
+    );
+  }
+
+  Widget _buildEcoScoreBadge(String grade) {
+    if (grade.isEmpty) return const SizedBox();
+    final cleanGrade = grade.toLowerCase();
+    Color badgeColor;
+    switch (cleanGrade) {
+      case 'a': badgeColor = const Color(0xFF1E824C); break;
+      case 'b': badgeColor = const Color(0xFF2ECC71); break;
+      case 'c': badgeColor = const Color(0xFFF1C40F); break;
+      case 'd': badgeColor = const Color(0xFFE67E22); break;
+      case 'e': badgeColor = const Color(0xFFE74C3C); break;
+      default: badgeColor = Colors.grey;
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: badgeColor.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: badgeColor, width: 1),
+      ),
+      child: Text(
+        'Eco-Score ${cleanGrade.toUpperCase()}',
+        style: TextStyle(color: badgeColor, fontWeight: FontWeight.bold, fontSize: 10),
+      ),
+    );
+  }
+
+  Widget _buildProductMetadataSection(bool isDark) {
+    final item = widget.item;
+    final hasGrade = item.nutritionGrade.isNotEmpty;
+    final hasNova = item.novaGroup != null;
+    final hasEco = item.ecoScore.isNotEmpty;
+    final hasIngredients = item.ingredients.isNotEmpty;
+
+    if (!hasGrade && !hasNova && !hasEco && !hasIngredients) {
+      return const SizedBox();
+    }
+
+    final cardBg = isDark ? AppColors.cardDark : AppColors.cardLight;
+    final cardBorder = isDark ? AppColors.borderDark : AppColors.borderLight;
+
+    return Container(
+      margin: const EdgeInsets.only(top: 16),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: cardBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.info_outline_rounded, color: AppColors.primary, size: 20),
+              const SizedBox(width: 8),
+              Text(
+                'Open Food Facts Insights',
+                style: AppTextStyles.bodyMedium.copyWith(fontWeight: FontWeight.bold),
+              ),
+            ],
+          ),
+          const Divider(height: 20),
+          if (hasGrade || hasNova || hasEco) ...[
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                _buildNutriScoreBadge(item.nutritionGrade),
+                _buildNovaGroupBadge(item.novaGroup),
+                _buildEcoScoreBadge(item.ecoScore),
+              ],
+            ),
+            const SizedBox(height: 16),
+          ],
+          if (hasIngredients) ...[
+            Text(
+              'Ingredients',
+              style: AppTextStyles.bodySmall.copyWith(
+                fontWeight: FontWeight.bold,
+                color: isDark ? Colors.white70 : Colors.black87,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: isDark ? AppColors.backgroundDark : AppColors.backgroundLight,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: cardBorder, width: 0.5),
+              ),
+              constraints: const BoxConstraints(maxHeight: 120),
+              child: SingleChildScrollView(
+                child: Text(
+                  item.ingredients,
+                  style: TextStyle(
+                    fontSize: 11,
+                    height: 1.4,
+                    color: isDark ? Colors.white70 : Colors.black87,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
@@ -2076,59 +2225,6 @@ Calculated & Shared via NutriAI
               ),
             ),
             const SizedBox(height: 16),
-
-            // Cover Image
-            if (widget.item.imageUrl.isNotEmpty) ...[
-              ClipRRect(
-                borderRadius: BorderRadius.circular(16),
-                child: Stack(
-                  alignment: Alignment.bottomLeft,
-                  children: [
-                    Image.network(
-                      widget.item.imageUrl,
-                      height: 160,
-                      width: double.infinity,
-                      fit: BoxFit.cover,
-                      cacheWidth: 800,
-                      loadingBuilder: (context, child, loadingProgress) {
-                        if (loadingProgress == null) return child;
-                        return Container(
-                          height: 160,
-                          width: double.infinity,
-                          color: widget.isDark ? AppColors.cardDark : Colors.grey[200],
-                          child: const Center(
-                            child: SizedBox(
-                              width: 24,
-                              height: 24,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                valueColor: AlwaysStoppedAnimation<Color>(AppColors.primary),
-                              ),
-                            ),
-                          ),
-                        );
-                      },
-                      errorBuilder: (context, error, stackTrace) => Container(
-                        height: 160,
-                        color: widget.isDark ? AppColors.cardDark : Colors.grey[200],
-                        child: Icon(Icons.restaurant, size: 48, color: Colors.grey[400]),
-                      ),
-                    ),
-                    Container(
-                      height: 160,
-                      decoration: const BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [Colors.black54, Colors.transparent],
-                          begin: Alignment.bottomCenter,
-                          end: Alignment.topCenter,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-            ],
 
             // Title, Brand, and Action Buttons Row
             Row(
@@ -2209,6 +2305,8 @@ Calculated & Shared via NutriAI
                       ),
               ),
             ),
+            // Open Food Facts Insights
+            _buildProductMetadataSection(widget.isDark),
             const SizedBox(height: 20),
 
             // FDA Nutrition facts label
