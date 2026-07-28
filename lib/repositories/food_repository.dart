@@ -1,6 +1,10 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/food_log.dart';
 import '../models/food_item.dart';
+import '../models/favorite_item.dart';
+import '../models/scan_history_item.dart';
+import '../models/scanner_settings.dart';
+import '../services/offline_sync_service.dart';
 
 class FoodRepository {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
@@ -24,29 +28,38 @@ class FoodRepository {
         .map((snapshot) => snapshot.docs.map((doc) => FoodLog.fromFirestore(doc)).toList());
   }
 
-  // Add food log
+  // Add food log (Supports Offline Queueing & Duplicate Prevention)
   Future<void> addFoodLog(String uid, FoodLog log) async {
-    // 1. Primary write for backward compatibility with home dashboard
-    await _foodLogsCollection(uid).add(log.toFirestore());
+    final logId = log.id.isNotEmpty ? log.id : 'food_log_${DateTime.now().millisecondsSinceEpoch}';
+    final targetLog = log.id.isNotEmpty ? log : log.copyWith(id: logId);
 
-    // 2. Secondary write mapping to meal_logs/{uid}/{yyyy-MM-dd}/{meal_type}/items
-    final year = log.timestamp.year;
-    final month = log.timestamp.month.toString().padLeft(2, '0');
-    final day = log.timestamp.day.toString().padLeft(2, '0');
-    final dateStr = '$year-$month-$day';
+    try {
+      // 1. Primary idempotent write to prevent duplicate entries
+      await _foodLogsCollection(uid).doc(logId).set(targetLog.toFirestore(), SetOptions(merge: true));
 
-    final mealTypeFolder = log.mealType.toLowerCase() == 'snack' ? 'snacks' : log.mealType.toLowerCase();
+      // 2. Secondary write mapping to meal_logs/{uid}/{yyyy-MM-dd}/{meal_type}/items
+      final year = targetLog.timestamp.year;
+      final month = targetLog.timestamp.month.toString().padLeft(2, '0');
+      final day = targetLog.timestamp.day.toString().padLeft(2, '0');
+      final dateStr = '$year-$month-$day';
 
-    await _firestore
-        .collection('meal_logs')
-        .doc(uid)
-        .collection(dateStr)
-        .doc(mealTypeFolder)
-        .collection('items')
-        .add(log.toFirestore());
+      final mealTypeFolder = targetLog.mealType.toLowerCase() == 'snack' ? 'snacks' : targetLog.mealType.toLowerCase();
 
-    // 3. Update the daily summary in Firestore
-    await _updateDailySummaryForDate(uid, log.timestamp);
+      await _firestore
+          .collection('meal_logs')
+          .doc(uid)
+          .collection(dateStr)
+          .doc(mealTypeFolder)
+          .collection('items')
+          .doc(logId)
+          .set(targetLog.toFirestore(), SetOptions(merge: true));
+
+      // 3. Update the daily summary in Firestore
+      await _updateDailySummaryForDate(uid, targetLog.timestamp);
+    } catch (e) {
+      // If offline or network error, queue item locally to retry when online
+      await OfflineSyncService.enqueueFoodLog(uid, targetLog);
+    }
   }
 
   // Delete food log
@@ -152,17 +165,53 @@ class FoodRepository {
     return snapshot.docs.map((doc) => FoodItem.fromFirestore(doc)).toList();
   }
 
+  // --- TASK 13 FIRESTORE STRUCTURE COLLECTIONS ---
+  // 1. favorite_foods/{uid}/items
   CollectionReference<Map<String, dynamic>> _favoriteFoodsCollection(String uid) =>
+      _firestore.collection('favorite_foods').doc(uid).collection('items');
+  CollectionReference<Map<String, dynamic>> _favoriteFoodsUserSubcollection(String uid) =>
       _firestore.collection('users').doc(uid).collection('favorite_foods');
 
-  // Toggle favorite food
+  // Toggle favorite food (writes to both favorite_foods/{uid}/items and users/{uid}/favorite_foods)
   Future<void> toggleFavoriteFood(String uid, FoodItem item, bool isFavorite) async {
-    final docRef = _favoriteFoodsCollection(uid).doc(item.id);
+    final docRefPrimary = _favoriteFoodsCollection(uid).doc(item.id);
+    final docRefUser = _favoriteFoodsUserSubcollection(uid).doc(item.id);
+
     if (isFavorite) {
-      await docRef.set(item.toFirestore());
+      final favoriteItem = FavoriteItem(id: item.id, foodItem: item, categoryTag: item.category);
+      final data = favoriteItem.toFirestore();
+      await docRefPrimary.set(data, SetOptions(merge: true));
+      await docRefUser.set(data, SetOptions(merge: true));
     } else {
-      await docRef.delete();
+      await docRefPrimary.delete();
+      await docRefUser.delete();
     }
+  }
+
+  // Pin / Unpin Favorite item
+  Future<void> togglePinFavorite(String uid, String foodId, bool isPinned) async {
+    final updateData = {
+      'isPinned': isPinned,
+      'updatedAt': FieldValue.serverTimestamp(),
+    };
+    await _favoriteFoodsCollection(uid).doc(foodId).set(updateData, SetOptions(merge: true));
+    await _favoriteFoodsUserSubcollection(uid).doc(foodId).set(updateData, SetOptions(merge: true));
+  }
+
+  // Update Favorite category organization
+  Future<void> updateFavoriteCategory(String uid, String foodId, String categoryTag) async {
+    final updateData = {
+      'categoryTag': categoryTag,
+      'updatedAt': FieldValue.serverTimestamp(),
+    };
+    await _favoriteFoodsCollection(uid).doc(foodId).set(updateData, SetOptions(merge: true));
+    await _favoriteFoodsUserSubcollection(uid).doc(foodId).set(updateData, SetOptions(merge: true));
+  }
+
+  // Remove Favorite item
+  Future<void> removeFavoriteFood(String uid, String foodId) async {
+    await _favoriteFoodsCollection(uid).doc(foodId).delete();
+    await _favoriteFoodsUserSubcollection(uid).doc(foodId).delete();
   }
 
   // Get favorites stream
@@ -170,6 +219,92 @@ class FoodRepository {
     return _favoriteFoodsCollection(uid)
         .snapshots()
         .map((snapshot) => snapshot.docs.map((doc) => FoodItem.fromFirestore(doc)).toList());
+  }
+
+  // Get structured FavoriteItems stream (supports pinning & organizing)
+  Stream<List<FavoriteItem>> getFavoriteItemsStream(String uid) {
+    return _favoriteFoodsCollection(uid)
+        .snapshots()
+        .map((snapshot) {
+          final items = snapshot.docs.map((doc) => FavoriteItem.fromFirestore(doc)).toList();
+          items.sort((a, b) {
+            if (a.isPinned && !b.isPinned) return -1;
+            if (!a.isPinned && b.isPinned) return 1;
+            return b.addedAt.compareTo(a.addedAt);
+          });
+          return items;
+        });
+  }
+
+  // --- SCAN HISTORY (Task 13: scan_history/{uid}/scans) ---
+  CollectionReference<Map<String, dynamic>> _scanHistoryCollection(String uid) =>
+      _firestore.collection('scan_history').doc(uid).collection('scans');
+  CollectionReference<Map<String, dynamic>> _scanHistoryUserSubcollection(String uid) =>
+      _firestore.collection('users').doc(uid).collection('scan_history');
+
+  // Add scan history entry (Supports Offline Queueing & Duplicate Prevention)
+  Future<void> addScanHistory(String uid, ScanHistoryItem item) async {
+    final docId = item.id.isNotEmpty ? item.id : 'history_${DateTime.now().millisecondsSinceEpoch}';
+    final targetItem = item.id.isNotEmpty ? item : ScanHistoryItem(
+      id: docId,
+      scanType: item.scanType,
+      barcodeValue: item.barcodeValue,
+      foodItem: item.foodItem,
+      timestamp: item.timestamp,
+      confidence: item.confidence,
+    );
+
+    try {
+      await _scanHistoryCollection(uid).doc(docId).set(targetItem.toFirestore(), SetOptions(merge: true));
+      await _scanHistoryUserSubcollection(uid).doc(docId).set(targetItem.toFirestore(), SetOptions(merge: true));
+    } catch (e) {
+      await OfflineSyncService.enqueueScanHistory(uid, targetItem);
+    }
+  }
+
+  // Delete single scan history entry
+  Future<void> deleteScanHistoryItem(String uid, String historyId) async {
+    await _scanHistoryCollection(uid).doc(historyId).delete();
+    await _scanHistoryUserSubcollection(uid).doc(historyId).delete();
+  }
+
+  // Clear all scan history for user
+  Future<void> clearAllScanHistory(String uid) async {
+    final snapshot = await _scanHistoryCollection(uid).get();
+    final batch = _firestore.batch();
+    for (final doc in snapshot.docs) {
+      batch.delete(doc.reference);
+      batch.delete(_scanHistoryUserSubcollection(uid).doc(doc.id));
+    }
+    await batch.commit();
+  }
+
+  // Task 16 Performance Optimization: Lazy loading scan history stream with limit query to minimize Firestore read counts
+  Stream<List<ScanHistoryItem>> getScanHistoryStream(String uid, {int limit = 15}) {
+    return _scanHistoryCollection(uid)
+        .orderBy('timestamp', descending: true)
+        .limit(limit)
+        .snapshots()
+        .map((snapshot) => snapshot.docs.map((doc) => ScanHistoryItem.fromFirestore(doc)).toList());
+  }
+
+  // --- SCANNER SETTINGS (Task 13: scanner_settings/{uid}) ---
+  DocumentReference<Map<String, dynamic>> _scannerSettingsDoc(String uid) =>
+      _firestore.collection('scanner_settings').doc(uid);
+
+  // Stream scanner settings
+  Stream<ScannerSettings> getScannerSettingsStream(String uid) {
+    return _scannerSettingsDoc(uid).snapshots().map((snapshot) {
+      if (snapshot.exists) {
+        return ScannerSettings.fromFirestore(snapshot);
+      }
+      return ScannerSettings(); // Default settings
+    });
+  }
+
+  // Update scanner settings
+  Future<void> updateScannerSettings(String uid, ScannerSettings settings) async {
+    await _scannerSettingsDoc(uid).set(settings.toFirestore(), SetOptions(merge: true));
   }
 }
 

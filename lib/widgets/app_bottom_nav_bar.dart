@@ -26,7 +26,7 @@ class AppBottomNavBar extends StatelessWidget {
         'path': '/food',
         'label': 'Add Meal',
         'icon': Icons.restaurant_menu_rounded,
-        'color': AppColors.primary,
+        'color': AppColors.orange,
       },
       {
         'path': '/water',

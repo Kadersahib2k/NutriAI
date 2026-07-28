@@ -6,7 +6,13 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/food_log.dart';
 import '../models/water_log.dart';
 import '../models/exercise_log.dart';
+import '../models/meal_template.dart';
+import '../models/favorite_item.dart';
+import '../models/scan_history_item.dart';
+import '../models/scanner_settings.dart';
 import '../repositories/food_repository.dart';
+import '../repositories/meal_template_repository.dart';
+import '../services/offline_sync_service.dart';
 import '../repositories/water_repository.dart';
 import '../repositories/exercise_repository.dart';
 import '../utils/health_calculator.dart';
@@ -171,6 +177,9 @@ class DashboardController extends ChangeNotifier {
     }).catchError((e) {
       debugPrint('Error loading cached profile: $e');
     });
+
+    // Auto-process offline queue and sync pending items automatically
+    OfflineSyncService.processPendingQueue(uid);
 
     // Cancel old subscriptions if any
     _cancelSubscriptions();
@@ -492,13 +501,125 @@ class DashboardController extends ChangeNotifier {
   // Quick Action: Log Food
   Future<void> logFood(FoodLog log) async {
     if (_currentUid == null) return;
+
+    // 1. Instant optimistic local update for zero latency dashboard update
+    _todayFoodLogs.insert(0, log);
+    await _syncDailySummary();
+    notifyListeners();
+
+    // 2. Sync to Firestore backend
     await _foodRepository.addFoodLog(_currentUid!, log);
+  }
+
+  /// 1-Tap Action: Log an entire MealTemplate to daily food logs
+  Future<void> logMealTemplate(MealTemplate template, {String? targetMealType}) async {
+    if (_currentUid == null) return;
+    final mealType = targetMealType ?? template.category;
+
+    for (final item in template.items) {
+      final log = FoodLog(
+        id: '',
+        name: item.name,
+        foodId: item.foodId,
+        servingSize: item.servingSize,
+        quantity: item.quantity,
+        calories: item.calories,
+        protein: item.protein,
+        carbs: item.carbs,
+        fat: item.fat,
+        fiber: item.fiber,
+        mealType: mealType == 'Snacks' ? 'Snack' : mealType,
+        timestamp: DateTime.now(),
+        imageUrl: '',
+      );
+      await logFood(log);
+    }
   }
 
   // Quick Action: Delete Food Log
   Future<void> deleteFoodLog(String logId) async {
     if (_currentUid == null) return;
+
+    // 1. Instant local update
+    _todayFoodLogs.removeWhere((item) => item.id == logId);
+    await _syncDailySummary();
+    notifyListeners();
+
+    // 2. Delete from Firestore backend
     await _foodRepository.deleteFoodLog(_currentUid!, logId);
+  }
+
+  // Favorites Enhancement Actions (Task 9)
+  Stream<List<FavoriteItem>> get favoriteItemsStream {
+    if (_currentUid == null) return const Stream.empty();
+    return _foodRepository.getFavoriteItemsStream(_currentUid!);
+  }
+
+  Future<void> togglePinFavorite(String foodId, bool isPinned) async {
+    if (_currentUid == null) return;
+    await _foodRepository.togglePinFavorite(_currentUid!, foodId, isPinned);
+  }
+
+  Future<void> updateFavoriteCategory(String foodId, String categoryTag) async {
+    if (_currentUid == null) return;
+    await _foodRepository.updateFavoriteCategory(_currentUid!, foodId, categoryTag);
+  }
+
+  Future<void> removeFavoriteFood(String foodId) async {
+    if (_currentUid == null) return;
+    await _foodRepository.removeFavoriteFood(_currentUid!, foodId);
+  }
+
+  // --- SCANNER HISTORY ACTIONS (Task 10 & 16: Lazy Loading & Caching) ---
+  Stream<List<ScanHistoryItem>> getScanHistoryStream({int limit = 15}) {
+    if (_currentUid == null) return const Stream.empty();
+    return _foodRepository.getScanHistoryStream(_currentUid!, limit: limit);
+  }
+
+  Stream<List<ScanHistoryItem>> get scanHistoryStream => getScanHistoryStream(limit: 15);
+
+  Future<void> addScanHistory(ScanHistoryItem item) async {
+    if (_currentUid == null) return;
+    await _foodRepository.addScanHistory(_currentUid!, item);
+  }
+
+  Future<void> deleteScanHistoryItem(String historyId) async {
+    if (_currentUid == null) return;
+    await _foodRepository.deleteScanHistoryItem(_currentUid!, historyId);
+  }
+
+  Future<void> clearAllScanHistory() async {
+    if (_currentUid == null) return;
+    await _foodRepository.clearAllScanHistory(_currentUid!);
+  }
+
+  // --- SCANNER SETTINGS ACTIONS (Task 13: scanner_settings/{uid}) ---
+  Stream<ScannerSettings> get scannerSettingsStream {
+    if (_currentUid == null) return Stream.value(ScannerSettings());
+    return _foodRepository.getScannerSettingsStream(_currentUid!);
+  }
+
+  Future<void> updateScannerSettings(ScannerSettings settings) async {
+    if (_currentUid == null) return;
+    await _foodRepository.updateScannerSettings(_currentUid!, settings);
+  }
+
+  // --- MEAL TEMPLATES ACTIONS (Task 13: meal_templates/{uid}/templates) ---
+  final MealTemplateRepository _mealTemplateRepository = MealTemplateRepository();
+
+  Stream<List<MealTemplate>> get mealTemplatesStream {
+    if (_currentUid == null) return const Stream.empty();
+    return _mealTemplateRepository.getMealTemplatesStream(_currentUid!);
+  }
+
+  Future<void> saveCustomMealTemplate(MealTemplate template) async {
+    if (_currentUid == null) return;
+    await _mealTemplateRepository.saveMealTemplate(_currentUid!, template);
+  }
+
+  Future<void> deleteMealTemplate(String templateId) async {
+    if (_currentUid == null) return;
+    await _mealTemplateRepository.deleteMealTemplate(_currentUid!, templateId);
   }
 
   // Quick Action: Log Exercise

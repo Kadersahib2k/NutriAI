@@ -57,10 +57,9 @@ class FoodItem {
     this.ecoScore = '',
   });
 
-  factory FoodItem.fromFirestore(DocumentSnapshot<Map<String, dynamic>> doc) {
-    final data = doc.data() ?? {};
+  factory FoodItem.fromMap(Map<String, dynamic> data, [String id = '']) {
     return FoodItem(
-      id: doc.id,
+      id: id.isNotEmpty ? id : (data['id'] ?? ''),
       name: data['name'] ?? '',
       brand: data['brand'] ?? '',
       calories: (data['calories'] as num?)?.toDouble() ?? 0.0,
@@ -87,6 +86,10 @@ class FoodItem {
       novaGroup: (data['novaGroup'] as num?)?.toInt(),
       ecoScore: data['ecoScore'] ?? '',
     );
+  }
+
+  factory FoodItem.fromFirestore(DocumentSnapshot<Map<String, dynamic>> doc) {
+    return FoodItem.fromMap(doc.data() ?? {}, doc.id);
   }
 
   Map<String, dynamic> toFirestore() {
@@ -118,6 +121,8 @@ class FoodItem {
       'ecoScore': ecoScore,
     };
   }
+
+  Map<String, dynamic> toMap() => toFirestore();
 
   FoodItem copyWith({
     String? id,

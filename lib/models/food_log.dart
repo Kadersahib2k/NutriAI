@@ -31,10 +31,19 @@ class FoodLog {
     required this.imageUrl,
   });
 
-  factory FoodLog.fromFirestore(DocumentSnapshot<Map<String, dynamic>> doc) {
-    final data = doc.data() ?? {};
+  factory FoodLog.fromMap(Map<String, dynamic> data, [String id = '']) {
+    final rawTs = data['timestamp'];
+    DateTime dt;
+    if (rawTs is Timestamp) {
+      dt = rawTs.toDate();
+    } else if (rawTs is String) {
+      dt = DateTime.tryParse(rawTs) ?? DateTime.now();
+    } else {
+      dt = DateTime.now();
+    }
+
     return FoodLog(
-      id: doc.id,
+      id: id.isNotEmpty ? id : (data['id'] ?? ''),
       name: data['name'] ?? '',
       foodId: data['foodId'] ?? '',
       servingSize: (data['servingSize'] as num?)?.toDouble() ?? 100.0,
@@ -45,13 +54,18 @@ class FoodLog {
       fat: (data['fat'] as num?)?.toDouble() ?? 0.0,
       fiber: (data['fiber'] as num?)?.toDouble() ?? 0.0,
       mealType: data['mealType'] ?? 'Snack',
-      timestamp: (data['timestamp'] as Timestamp?)?.toDate() ?? DateTime.now(),
+      timestamp: dt,
       imageUrl: data['imageUrl'] ?? '',
     );
   }
 
+  factory FoodLog.fromFirestore(DocumentSnapshot<Map<String, dynamic>> doc) {
+    return FoodLog.fromMap(doc.data() ?? {}, doc.id);
+  }
+
   Map<String, dynamic> toFirestore() {
     return {
+      'id': id,
       'name': name,
       'foodId': foodId,
       'servingSize': servingSize,
@@ -63,6 +77,24 @@ class FoodLog {
       'fiber': fiber,
       'mealType': mealType,
       'timestamp': Timestamp.fromDate(timestamp),
+      'imageUrl': imageUrl,
+    };
+  }
+
+  Map<String, dynamic> toMap() {
+    return {
+      'id': id,
+      'name': name,
+      'foodId': foodId,
+      'servingSize': servingSize,
+      'quantity': quantity,
+      'calories': calories,
+      'protein': protein,
+      'carbs': carbs,
+      'fat': fat,
+      'fiber': fiber,
+      'mealType': mealType,
+      'timestamp': timestamp.toIso8601String(),
       'imageUrl': imageUrl,
     };
   }
