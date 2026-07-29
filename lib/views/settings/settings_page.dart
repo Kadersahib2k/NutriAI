@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../app/routes/app_routes.dart';
 import '../../app/theme/app_colors.dart';
 import '../../app/theme/app_text_styles.dart';
 import '../../controllers/auth_controller.dart';
@@ -107,6 +109,39 @@ class _SettingsPageState extends State<SettingsPage> {
         children: [
           // --- Section 1: User Profile Header ---
           _buildProfileCard(currentUser, isDark),
+          const SizedBox(height: 24),
+
+          // --- Section 1b: AI Coach Settings ---
+          Text(
+            'AI Nutrition Coach',
+            style: AppTextStyles.titleMedium.copyWith(
+              color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Card(
+            elevation: 0,
+            color: isDark ? AppColors.cardDark : AppColors.cardLight,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: BorderSide(color: isDark ? AppColors.borderDark : AppColors.borderLight),
+            ),
+            child: ListTile(
+              leading: Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: AppColors.primaryGreen.withValues(alpha: 0.15),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.psychology_rounded, color: AppColors.primaryGreen),
+              ),
+              title: const Text('AI Coach Settings', style: TextStyle(fontWeight: FontWeight.bold)),
+              subtitle: const Text('Configure response style, notifications, suggestions & language'),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => context.push(AppRoutes.aiSettings),
+            ),
+          ),
           const SizedBox(height: 24),
 
           // --- Section 2: Data Source Info ---

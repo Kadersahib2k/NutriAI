@@ -56,9 +56,10 @@ class DashboardController extends ChangeNotifier {
 
   // Getters
   bool get isLoading => _isLoading;
+  String? get currentUid => _currentUid;
   String get userName => _userProfile?['name'] ?? 'User';
   String get userGoal => _userProfile?['goal'] ?? 'Maintain Weight';
-  int get userStreak => _userProfile?['streak'] as int? ?? 5;
+  int get userStreak => _userProfile?['streak'] as int? ?? 0;
   int get waterCurrentStreak => _userProfile?['waterCurrentStreak'] as int? ?? 0;
   int get waterBestStreak => _userProfile?['waterBestStreak'] as int? ?? 0;
   String get userActivityLevel => _userProfile?['activityLevel'] ?? 'Sedentary';

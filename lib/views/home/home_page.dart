@@ -10,6 +10,8 @@ import '../../models/food_log.dart';
 import '../../widgets/water_quick_add_button.dart';
 import '../../widgets/app_bottom_nav_bar.dart';
 import '../exercise/widgets/add_edit_exercise_dialog.dart';
+import 'widgets/ai_dashboard_summary_widget.dart';
+import 'widgets/reminders_habits_dashboard_widget.dart';
 
 
 class HomePage extends StatefulWidget {
@@ -79,24 +81,6 @@ class _HomePageState extends State<HomePage> {
     return '${days[date.weekday % 7]}, ${months[date.month - 1]} ${date.day}';
   }
 
-  String _getDailyTip() {
-    final tips = [
-      'Staying hydrated improves concentration.',
-      'Protein supports muscle recovery.',
-      'Walking after meals may aid digestion.',
-      'Drink a glass of water first thing in the morning to rehydrate your body.',
-      'Eat slowly. It takes about 20 minutes for your brain to register that you are full.',
-      'Avoid screen time 30 minutes before sleep to improve your sleep quality.',
-      'Consistency is key! Every small healthy choice adds up to big results over time.',
-      'Eat at least 2 servings of fruit each day.',
-      'Reduce sugary drinks and highly processed snacks.',
-      'Practice good posture while working.',
-      'Manage stress with deep breathing, prayer, meditation, or journaling.',
-      'Avoid smoking and limit alcohol if you drink.',
-      'Brush and floss your teeth twice daily.',
-    ];
-    return tips[DateTime.now().day % tips.length];
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -149,11 +133,20 @@ class _HomePageState extends State<HomePage> {
                   // 2. Today's Summary
                   _buildSummaryCard(isDark),
 
-                  // 3. Calories Progress
+                  // 3. Today's Nutrition Summary (Calories & Macros)
                   _buildCalorieCard(isDark),
 
                   // 4. Water Progress
                   _buildWaterCard(isDark),
+
+                  // 5. AI Nutrition Coach Dashboard Summary (4 Real-Time AI Components)
+                  const AIDashboardSummaryWidget(),
+
+                  // 5b. Smart Reminders, Habit Score & Active Streak Hub
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: AppTheme.space8, vertical: AppTheme.space8),
+                    child: RemindersHabitsDashboardWidget(),
+                  ),
 
                   // 5. Today's Meals
                   _buildMealsCard(isDark),
@@ -164,11 +157,8 @@ class _HomePageState extends State<HomePage> {
                   // 6b. Weight Progress
                   _buildWeightCard(isDark),
 
-                  // 7. AI Recommendation (Insights Carousel)
+                  // 8. AI Recommendation Carousel
                   _buildInsightsCarousel(isDark),
-
-                  // 8. Daily Tip Card
-                  _buildDailyTipCard(isDark),
 
                   const SizedBox(height: AppTheme.space24),
                 ],
@@ -313,7 +303,7 @@ class _HomePageState extends State<HomePage> {
             ),
             const SizedBox(height: AppTheme.space12),
             Text(
-              'Let\'s achieve your calorie goal today!',
+              'Let\'s stay on track with your ${dashboardController.userGoal.toLowerCase()} goal today!',
               style: AppTextStyles.bodySmall.copyWith(
                 color: Colors.white.withValues(alpha: 0.95),
                 fontStyle: FontStyle.italic,
@@ -1698,55 +1688,6 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  // 9. Daily Tip Card Widget
-  Widget _buildDailyTipCard(bool isDark) {
-    return Card(
-      margin: const EdgeInsets.symmetric(
-        horizontal: AppTheme.space8,
-        vertical: AppTheme.space8,
-      ),
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(AppTheme.space16),
-        decoration: BoxDecoration(
-          color: isDark
-              ? AppColors.borderDark.withValues(alpha: 0.1)
-              : AppColors.secondaryGreen.withValues(alpha: 0.3),
-          borderRadius: AppTheme.borderRadiusMedium,
-          border: Border.all(
-            color: AppColors.primary.withValues(alpha: 0.25),
-            width: 1,
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Icon(Icons.lightbulb, color: AppColors.primary, size: 20),
-                const SizedBox(width: AppTheme.space8),
-                Text(
-                  'Daily Tip',
-                  style: AppTextStyles.titleSmall.copyWith(
-                    color: AppColors.primary,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: AppTheme.space8),
-            Text(
-              _getDailyTip(),
-              style: AppTextStyles.bodyMedium.copyWith(
-                fontStyle: FontStyle.italic,
-                height: 1.4,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 
   // Dialogs for logging items
   void _showAddWorkoutDialog(BuildContext context) async {

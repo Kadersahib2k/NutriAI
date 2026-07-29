@@ -15,6 +15,31 @@ import '../../views/exercise/exercise_page.dart';
 import '../../views/progress/progress_page.dart';
 import '../../views/settings/settings_page.dart';
 import '../../views/ai_chat/ai_chat_page.dart';
+import '../../views/ai_chat/ai_chat_conversation_page.dart';
+
+import '../../views/ai_chat/ai_meal_planner_page.dart';
+
+import '../../views/ai_chat/ai_nutrition_analysis_page.dart';
+
+import '../../views/ai_chat/ai_healthy_swaps_page.dart';
+
+import '../../views/ai_chat/ai_weekly_summary_page.dart';
+
+import '../../views/ai_chat/ai_chat_history_page.dart';
+
+import '../../views/settings/ai_settings_page.dart';
+import '../../views/reminders/reminder_center_page.dart';
+import '../../views/reminders/meal_reminders_page.dart';
+import '../../views/reminders/water_reminders_page.dart';
+import '../../views/reminders/workout_reminders_page.dart';
+import '../../views/reminders/weight_reminders_page.dart';
+import '../../views/reminders/ai_tip_reminders_page.dart';
+import '../../views/habits/habit_tracker_page.dart';
+import '../../views/habits/habit_streak_page.dart';
+import '../../views/habits/daily_habit_score_page.dart';
+import '../../views/habits/habit_calendar_page.dart';
+import '../../views/reminders/notification_history_page.dart';
+import '../../views/reminders/reminder_settings_page.dart';
 
 class AppRoutes {
   AppRoutes._();
@@ -34,7 +59,26 @@ class AppRoutes {
   static const String exercise = '/exercise';
   static const String progress = '/progress';
   static const String settings = '/settings';
+  static const String reminders = '/reminders';
+  static const String reminderSettings = '/reminders/settings';
+  static const String notificationHistory = '/reminders/history';
+  static const String habits = '/habits';
+  static const String habitStreaks = '/habits/streaks';
+  static const String dailyHabitScore = '/habits/score';
+  static const String habitCalendar = '/habits/calendar';
+  static const String mealReminders = '/reminders/meals';
+  static const String waterReminders = '/reminders/water';
+  static const String workoutReminders = '/reminders/workout';
+  static const String weightReminders = '/reminders/weight';
+  static const String aiTipReminders = '/reminders/ai-tips';
   static const String aiChat = '/ai-chat';
+  static const String aiChatConversation = '/ai-chat-conversation';
+  static const String aiMealPlanner = '/ai-meal-planner';
+  static const String aiNutritionAnalysis = '/ai-nutrition-analysis';
+  static const String aiHealthySwaps = '/ai-healthy-swaps';
+  static const String aiWeeklySummary = '/ai-weekly-summary';
+  static const String aiChatHistory = '/ai-chat-history';
+  static const String aiSettings = '/ai-settings';
 
   // GoRouter routing mapping
   static final GoRouter router = GoRouter(
@@ -156,7 +200,87 @@ class AppRoutes {
         path: aiChat,
         builder: (context, state) => const AIChatPage(),
       ),
+      GoRoute(
+        path: aiChatConversation,
+        builder: (context, state) {
+          final prompt = state.uri.queryParameters['prompt'];
+          return AIChatConversationPage(initialPrompt: prompt);
+        },
+      ),
+      GoRoute(
+        path: aiMealPlanner,
+        builder: (context, state) => const AIMealPlannerPage(),
+      ),
+      GoRoute(
+        path: aiNutritionAnalysis,
+        builder: (context, state) => const AINutritionAnalysisPage(),
+      ),
+      GoRoute(
+        path: aiHealthySwaps,
+        builder: (context, state) => const AIHealthySwapsPage(),
+      ),
+      GoRoute(
+        path: aiWeeklySummary,
+        builder: (context, state) => const AIWeeklySummaryPage(),
+      ),
+      GoRoute(
+        path: aiChatHistory,
+        builder: (context, state) => const AIChatHistoryPage(),
+      ),
+      GoRoute(
+        path: aiSettings,
+        builder: (context, state) => const AISettingsPage(),
+      ),
+      GoRoute(
+        path: reminders,
+        builder: (context, state) => const ReminderCenterPage(),
+      ),
+      GoRoute(
+        path: reminderSettings,
+        builder: (context, state) => const ReminderSettingsPage(),
+      ),
+      GoRoute(
+        path: notificationHistory,
+        builder: (context, state) => const NotificationHistoryPage(),
+      ),
+      GoRoute(
+        path: habits,
+        builder: (context, state) => const HabitTrackerPage(),
+      ),
+      GoRoute(
+        path: habitStreaks,
+        builder: (context, state) => const HabitStreakPage(),
+      ),
+      GoRoute(
+        path: dailyHabitScore,
+        builder: (context, state) => const DailyHabitScorePage(),
+      ),
+      GoRoute(
+        path: habitCalendar,
+        builder: (context, state) => const HabitCalendarPage(),
+      ),
+      GoRoute(
+        path: mealReminders,
+        builder: (context, state) => const MealRemindersPage(),
+      ),
+      GoRoute(
+        path: waterReminders,
+        builder: (context, state) => const WaterRemindersPage(),
+      ),
+      GoRoute(
+        path: workoutReminders,
+        builder: (context, state) => const WorkoutRemindersPage(),
+      ),
+      GoRoute(
+        path: weightReminders,
+        builder: (context, state) => const WeightRemindersPage(),
+      ),
+      GoRoute(
+        path: aiTipReminders,
+        builder: (context, state) => const AITipRemindersPage(),
+      ),
     ],
   );
 }
+
 
